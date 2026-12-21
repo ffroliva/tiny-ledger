@@ -1,5 +1,7 @@
 # Changelog — Keep a Changelog format
 ## [Unreleased]
+### Changed
+- **PostgreSQL 18, and the backing-service images brought current.** Compose, the local-kind overlay and the Testcontainers base class run `postgres:18.7-alpine3.25` (was the floating `16-alpine`), `redis:8.6.10-alpine3.23` (was `7-alpine`), keycloak 26.8.4, the collector 0.167.0 and Traefik v3.8.3 by digest. The Compose data volume now mounts `/var/lib/postgresql`, because the 18 image keeps its cluster in a version-named subdirectory; a volume written by 16 must be discarded or migrated with `pg_upgrade` (`docs/docker.md`). `SpecVersionTableTest` asserts the pins are patch-pinned tags of the spec row's major. Stage 11d ceilings are re-measured for the new pins.
 ### Added
 - **A dependency management policy and a register of accepted vulnerabilities** (`docs/security/dependency-management.md`): what is tracked and by what, service levels by severity, held decisions, and exceptions with an owner and a review date. `DependencyRegisterTest` fails when a review date has passed or a row is incomplete, so an exception cannot become permanent by neglect.
 - Docs scaffold (spec §14 step 0).

@@ -10,7 +10,7 @@ name: tiny-ledger
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18.7-alpine3.25
     environment:
       POSTGRES_DB: tiny_ledger
       POSTGRES_USER: ledger
@@ -25,8 +25,12 @@ services:
       # points the app at the same value.
       - "${TINY_LEDGER_PG_PORT:-5432}:5432"
     # The event store is the system of record: without a named volume `docker compose down` deletes it.
+    # The mount is /var/lib/postgresql, NOT .../data: from 18 the image keeps its cluster in a
+    # version-named directory beneath it (PGDATA=/var/lib/postgresql/18/docker), so a major upgrade
+    # can use pg_upgrade --link on one mount. A volume created by 16 holds a 16 cluster and does not
+    # start 18: discard it with `down -v` (docs/docker.md) or migrate it with pg_upgrade.
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ledger -d tiny_ledger"]
       interval: 5s
@@ -34,7 +38,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:8.6.10-alpine3.23
     ports:
       - "6379:6379"
     healthcheck:
@@ -85,7 +89,7 @@ services:
   #
   # TEST FIXTURE realm: dev-only credentials, pinned user ids, never deploy.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.1
+    image: quay.io/keycloak/keycloak:26.8.4
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -163,7 +167,7 @@ services:
   # NOTHING IN CI RUNS THIS. Step 9's gate is OtlpExportIT, which starts its own Collector with a file
   # exporter and no credential at all.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.164.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     profiles: [observability]
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
@@ -282,7 +286,7 @@ services:
   # survived the decision that reversed it. Replaced rather than amended: two accounts of the same
   # fact in one file is how a reader ends up restoring the published port this file removed.
   traefik:
-    image: traefik:v3.7.23@sha256:b6dce0b5902ca369f049d44a97f4932856472682764e2572f760694a9e61c968
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
     profiles: [app]
     # NO depends_on. Traefik used to wait for `app`, which was harmless until E2E_MODE=jar needed
     # the proxy WITHOUT the container -- the application runs on the host in that mode, while

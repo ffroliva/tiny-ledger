@@ -455,6 +455,13 @@ publishes nothing.
 The event store is a named volume, so plain `down` preserves it. `-v` is the one that discards the
 ledger's system of record.
 
+**Upgrading from a Compose stack that ran PostgreSQL 16.** The volume is mounted at
+`/var/lib/postgresql` (the 18 image keeps its cluster in `/var/lib/postgresql/18/docker`), and a
+volume written by 16 holds a 16 cluster that 18 will not start. For a development stack, discard it
+with `docker compose -f docker/docker-compose.yml down -v` and start again; the ledger rebuilds from
+the events you replay. For data worth keeping, run `pg_upgrade` from a 16 container into a fresh 18
+volume before starting the new stack. Nothing in this repository performs that migration.
+
 ---
 
 ## Troubleshooting, by symptom
