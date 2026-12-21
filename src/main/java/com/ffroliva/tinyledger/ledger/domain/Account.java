@@ -1,5 +1,6 @@
 package com.ffroliva.tinyledger.ledger.domain;
 
+import com.ffroliva.tinyledger.ledger.application.port.in.AssetSwap;
 import com.ffroliva.tinyledger.ledger.application.port.in.AssetTransfer;
 import com.ffroliva.tinyledger.ledger.application.port.in.Deposit;
 import com.ffroliva.tinyledger.ledger.application.port.in.OpenAccount;
@@ -200,6 +201,23 @@ public final class Account {
         } else {
             throw new InvalidAmountException("direction must be IN or OUT");
         }
+    }
+
+    /**
+     * Sells one asset and buys another inside this account, atomically. See {@link SwapDecision}; this
+     * method only hands it the account's current state, so a decision never mutates the aggregate.
+     */
+    public List<MovementEvent> swap(AssetSwap cmd, Instant now) {
+        return SwapDecision.decide(
+                new SwapDecision.State(
+                        id,
+                        version,
+                        currency,
+                        balance(),
+                        lots(cmd.out().symbol(), cmd.out().assetClass()),
+                        lots(cmd.in().symbol(), cmd.in().assetClass())),
+                cmd,
+                now);
     }
 
     private void apply(LedgerEvent event) {
