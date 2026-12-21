@@ -7,6 +7,9 @@
 - `PUT /api/v1/accounts/{accountUid}/asset-swaps/{swapUid}`: sell one asset and buy another inside one
   account as a single `AssetSwapped` event, with realised P&L computed by the ledger from the consumed
   lots (spec §7, §6.5, §2.5). New rejection `/errors/lot-id-conflict`.
+- Canonical form version 2 (spec §2.6): hashes the stream's tenant and encodes `AssetSwapped`. New Merkle
+  proofs are built from it and state `canonicalFormVersion: 2`; version 1 is unchanged, so proofs issued
+  earlier still verify.
 - Docs scaffold (spec §14 step 0).
 - Maven skeleton, module markers, Modulith verification, CI (spec §14 step 1).
 - Ledger domain, in-memory event store, balance projection, notification module (spec §14 step 2).
