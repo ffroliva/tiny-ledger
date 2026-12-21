@@ -30,22 +30,13 @@ updates:
         exclude-patterns:
           - "org.sonarsource.scanner.maven:sonar-maven-plugin"
         update-types: ["minor", "patch"]
-    ignore:
-      # Majors need a human decision — Testcontainers 1.x -> 2.x was proposed on day one and would
-      # very likely have broken the integration suite, being the base of every IT via
-      # AbstractIntegrationTest.
-      #
-      # CORRECTED: this comment used to read "Major bumps land as individual PRs, not in the group",
-      # which is not what the block below does. `ignore` SUPPRESSES them — majors are not proposed
-      # at all, in a group or otherwise, so the only signal that one exists is somebody noticing.
-      # That is a defensible policy and it is not the policy the comment described, which is the
-      # kind of gap AGENTS.md asks to be stated rather than left to be discovered.
-      #
-      # To get the behaviour the old comment claimed, delete this `ignore` block: with the group
-      # already restricted to minor+patch, majors then arrive as individual PRs. Left as a decision
-      # rather than made silently here.
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+    # MAJORS ARE PROPOSED, ONE PR EACH. This block used to be an `ignore` that suppressed them, so
+    # the only signal that a major existed was somebody noticing: the very gap that left the
+    # container images three majors behind. A major is a human decision, and a decision needs the
+    # proposal in front of it. The group above is restricted to minor and patch, so a major cannot
+    # ride in with the weekly batch: it arrives alone, and its diff is the decision. The open-PR
+    # limit bounds the noise. Testcontainers 1.x -> 2.x is the example that will arrive first; it is
+    # the base of every integration test, which is why it must be seen and not hidden.
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -101,6 +92,4 @@ updates:
       python-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+    # Majors arrive as individual PRs here too; see the `maven` ecosystem above for the reasoning.
