@@ -60,5 +60,12 @@ final class TransactionalUseCases {
         public MovementResult transferAsset(com.ffroliva.tinyledger.ledger.application.port.in.AssetTransfer cmd) {
             return delegate.transferAsset(cmd);
         }
+
+        @Override
+        @Transactional
+        public com.ffroliva.tinyledger.ledger.application.port.in.SwapResult swap(
+                com.ffroliva.tinyledger.ledger.application.port.in.AssetSwap cmd) {
+            return delegate.swap(cmd);
+        }
     }
 }

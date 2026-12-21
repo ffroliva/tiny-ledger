@@ -1,6 +1,9 @@
 package com.ffroliva.tinyledger.ledger.adapter.in.web;
 
 import com.ffroliva.tinyledger.api.generated.model.Account;
+import com.ffroliva.tinyledger.api.generated.model.AssetClassEnum;
+import com.ffroliva.tinyledger.api.generated.model.AssetSwapRecord;
+import com.ffroliva.tinyledger.api.generated.model.AssetSwapRequest;
 import com.ffroliva.tinyledger.api.generated.model.AssetTransaction;
 import com.ffroliva.tinyledger.api.generated.model.AssetTransferRequest;
 import com.ffroliva.tinyledger.api.generated.model.Balance;
@@ -8,16 +11,24 @@ import com.ffroliva.tinyledger.api.generated.model.Money;
 import com.ffroliva.tinyledger.api.generated.model.MovementAmount;
 import com.ffroliva.tinyledger.api.generated.model.MovementRequest;
 import com.ffroliva.tinyledger.api.generated.model.OpenAccountRequest;
+import com.ffroliva.tinyledger.api.generated.model.SwapBoughtView;
+import com.ffroliva.tinyledger.api.generated.model.SwapPurchaseLeg;
+import com.ffroliva.tinyledger.api.generated.model.SwapSaleLeg;
+import com.ffroliva.tinyledger.api.generated.model.SwapSoldView;
 import com.ffroliva.tinyledger.api.generated.model.TaxLotDto;
+import com.ffroliva.tinyledger.api.generated.model.TaxLotSelectorEnum;
 import com.ffroliva.tinyledger.api.generated.model.Transaction;
+import com.ffroliva.tinyledger.ledger.application.port.in.AssetSwap;
 import com.ffroliva.tinyledger.ledger.application.port.in.AssetTransfer;
 import com.ffroliva.tinyledger.ledger.application.port.in.MovementResult;
 import com.ffroliva.tinyledger.ledger.application.port.in.OpenAccount;
 import com.ffroliva.tinyledger.ledger.application.port.in.OpenedAccount;
 import com.ffroliva.tinyledger.ledger.application.port.in.StrongBalance;
 import com.ffroliva.tinyledger.ledger.domain.AssetClass;
+import com.ffroliva.tinyledger.ledger.domain.AssetSwapped;
 import com.ffroliva.tinyledger.ledger.domain.MovementType;
 import com.ffroliva.tinyledger.ledger.domain.Quantity;
+import com.ffroliva.tinyledger.ledger.domain.TaxLot;
 import com.ffroliva.tinyledger.ledger.domain.TaxLotSelector;
 import com.ffroliva.tinyledger.shared.AccountId;
 import com.ffroliva.tinyledger.shared.error.InvalidAmountException;
@@ -91,29 +102,8 @@ final class LedgerApiMapper {
 
     static AssetTransfer toCommand(
             UUID accountUid, UUID transferUid, AssetTransferRequest request, String caller, boolean callerIsAdmin) {
-        AssetClass assetClass;
-        try {
-            assetClass = AssetClass.valueOf(request.getAssetClass().name());
-        } catch (RuntimeException e) {
-            throw new InvalidAmountException("invalid assetClass: " + request.getAssetClass());
-        }
-
-        Quantity qty;
-        try {
-            qty = Quantity.of(request.getAssetSymbol(), assetClass, request.getQuantity());
-        } catch (IllegalArgumentException e) {
-            throw new InvalidAmountException("invalid quantity: " + request.getQuantity());
-        }
-
-        TaxLotSelector selector = null;
-        if (request.getSelector() != null) {
-            try {
-                selector = TaxLotSelector.valueOf(request.getSelector().name());
-            } catch (RuntimeException e) {
-                throw new InvalidAmountException("invalid selector: " + request.getSelector());
-            }
-        }
-
+        Quantity qty = toQuantity(request.getAssetSymbol(), request.getAssetClass(), request.getQuantity());
+        TaxLotSelector selector = toSelector(request.getSelector());
         com.ffroliva.tinyledger.shared.Money costBasis = toMoney(request.getCostBasis());
 
         return new AssetTransfer(
@@ -127,6 +117,48 @@ final class LedgerApiMapper {
                 request.getLotId(),
                 selector,
                 request.getReference());
+    }
+
+    static AssetSwap toSwapCommand(
+            UUID accountUid, UUID swapUid, AssetSwapRequest request, String caller, boolean callerIsAdmin) {
+        SwapSaleLeg sold = request.getSold();
+        SwapPurchaseLeg bought = request.getBought();
+        return new AssetSwap(
+                caller,
+                callerIsAdmin,
+                new AccountId(accountUid),
+                swapUid,
+                toQuantity(sold.getAssetSymbol(), sold.getAssetClass(), sold.getQuantity()),
+                sold.getLotId(),
+                toSelector(sold.getSelector()),
+                toQuantity(bought.getAssetSymbol(), bought.getAssetClass(), bought.getQuantity()),
+                toMoney(bought.getCost()),
+                bought.getLotId(),
+                toMoney(request.getProceeds()),
+                request.getReference());
+    }
+
+    private static Quantity toQuantity(String symbol, AssetClassEnum assetClass, String amount) {
+        AssetClass domainClass;
+        try {
+            domainClass = AssetClass.valueOf(assetClass.name());
+        } catch (RuntimeException e) {
+            throw new InvalidAmountException("invalid assetClass: " + assetClass);
+        }
+        try {
+            return Quantity.of(symbol, domainClass, amount);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidAmountException("invalid quantity: " + amount);
+        }
+    }
+
+    private static TaxLotSelector toSelector(TaxLotSelectorEnum selector) {
+        if (selector == null) return null;
+        try {
+            return TaxLotSelector.valueOf(selector.name());
+        } catch (RuntimeException e) {
+            throw new InvalidAmountException("invalid selector: " + selector);
+        }
     }
 
     @SuppressWarnings("java:S4449")
@@ -152,13 +184,7 @@ final class LedgerApiMapper {
                 : Quantity.of(request.getAssetSymbol(), assetClass, request.getQuantity());
 
         List<TaxLotDto> lots = result.taxLots() != null
-                ? result.taxLots().stream()
-                        .map(lot -> new TaxLotDto(
-                                lot.lotId(),
-                                lot.remaining().toDecimal().toPlainString(),
-                                toMoney(lot.costBasis()),
-                                at(lot.acquiredAt())))
-                        .toList()
+                ? result.taxLots().stream().map(LedgerApiMapper::toLotDto).toList()
                 : List.of();
 
         return new AssetTransaction(
@@ -179,6 +205,42 @@ final class LedgerApiMapper {
                 .reference(request.getReference());
     }
 
+    @SuppressWarnings("java:S4449")
+    static AssetSwapRecord toAssetSwapRecord(AssetSwapped swap) {
+        return new AssetSwapRecord(
+                        swap.movementUid(),
+                        swap.accountId().value(),
+                        AssetSwapRecord.TypeEnum.ASSET_SWAP,
+                        new SwapSoldView(
+                                swap.out().symbol(),
+                                AssetClassEnum.fromValue(swap.out().assetClass().name()),
+                                swap.out().toDecimal().toPlainString(),
+                                swap.consumedLots().stream()
+                                        .map(LedgerApiMapper::toLotDto)
+                                        .toList()),
+                        new SwapBoughtView(
+                                swap.in().symbol(),
+                                AssetClassEnum.fromValue(swap.in().assetClass().name()),
+                                swap.in().toDecimal().toPlainString(),
+                                toLotDto(swap.acquiredLot())),
+                        toMoney(swap.proceeds()),
+                        toMoney(swap.basisConsumed()),
+                        toMoney(swap.realisedPnl()),
+                        toMoney(swap.purchaseCost()),
+                        toMoney(swap.balanceAfter()),
+                        AssetSwapRecord.StatusEnum.SETTLED,
+                        at(swap.occurredAt()))
+                .reference(swap.reference());
+    }
+
+    private static TaxLotDto toLotDto(TaxLot lot) {
+        return new TaxLotDto(
+                lot.lotId(),
+                lot.remaining().toDecimal().toPlainString(),
+                toMoney(lot.costBasis()),
+                at(lot.acquiredAt()));
+    }
+
     /**
      * Spec §6.3/§6.5: a refusal is a 422 whose {@code type} is the rejection reason — and it replays as the
      * same 422, which is why {@code REJECTED_REPLAYED} lands here too.
@@ -192,6 +254,7 @@ final class LedgerApiMapper {
                     case "insufficient-holding" -> "Insufficient holding";
                     case "currency-mismatch" -> "Currency mismatch";
                     case "asset-mismatch" -> "Asset mismatch";
+                    case "lot-id-conflict" -> "Lot id conflict";
                     default -> "Movement rejected";
                 });
     }
