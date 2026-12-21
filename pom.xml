@@ -83,6 +83,14 @@
          measurement that matters is the next Dependency-Check run, not this comment. -->
     <tomcat.version>11.0.25</tomcat.version>
 
+    <!-- OVERRIDES spring-boot-dependencies 4.1.2 (which manages kotlin.version at 2.3.21). The
+         jar arrives at runtime through okhttp-jvm, under the OpenTelemetry OTLP exporter.
+         Fixes CVE-2026-53914 (GHSA-r937-wjx7-w2jp), reported against 2.3.21 by Dependency-Check.
+         Maven Central now carries stable 2.4.21 (checked 2026-12-21), so the time-limited
+         suppression that stood in for the missing release is removed rather than renewed.
+         Remove this override once the Spring Boot BOM manages 2.4.21 or later. -->
+    <kotlin.version>2.4.21</kotlin.version>
+
     <sonar.host.url>https://sonarcloud.io</sonar.host.url>
     <sonar.organization>ffroliva-github</sonar.organization>
     <sonar.projectKey>ffroliva_tiny-ledger</sonar.projectKey>
