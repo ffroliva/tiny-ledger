@@ -758,11 +758,13 @@ jobs:
           # the exit code. They therefore cannot fail the job through the scanner. They are read
           # here instead, straight out of the JSON report.
           #
-          # EIGHT IS THE MEASURED BASELINE, not a guess: run 31278543144's artifact, with the path
-          # templates unsubstituted (`/accounts/{accountUid}/balance`) and two routes 403 because
-          # the token is alice's and `ledger:auditor` is dave's. It is pinned as a CEILING so the
-          # number cannot grow unnoticed — a ninth client error means a route that used to answer
-          # has stopped, and this is the only place that would say so.
+          # NINE IS THE MEASURED BASELINE, not a guess: the run that added `PUT
+          # /accounts/{accountUid}/asset-swaps/{swapUid}` measured nine, the eight before it plus that
+          # operation, which answers 400 for the same reason as `asset-transfers`: the path templates
+          # are unsubstituted (`/accounts/{accountUid}/balance`), and two routes 403 because the token
+          # is alice's and `ledger:auditor` is dave's. It is pinned as a CEILING so the number cannot
+          # grow unnoticed — a tenth client error means a route that used to answer has stopped, or a
+          # new operation was added without re-pinning, and this is the only place that would say so.
           #
           # If someone fixes the substitution (examples in openapi.yaml, or a ZAP context), this
           # number should DROP and this line should be lowered with the run that proves it.
@@ -776,14 +778,14 @@ jobs:
           # which made the first green run of this very assertion unverifiable: it passed, and
           # nothing recorded whether it had computed 8 or 0. An assertion whose value cannot be
           # observed afterwards is weaker than one that can, whatever it does to the exit code.
-          echo "Stage 11e — client-error responses: $errs (ceiling 8)"
-          echo "### Stage 11e — client-error responses: $errs (ceiling 8)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Stage 11e — client-error responses: $errs (ceiling 9)"
+          echo "### Stage 11e — client-error responses: $errs (ceiling 9)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$errs" -lt 0 ]; then
             echo "::error::could not read zap-api-report.json — the scan produced no parsable report, so neither assertion here means anything"
             exit 1
           fi
-          if [ "$errs" -gt 8 ]; then
-            echo "::error::$errs client-error responses, ceiling is 8 — a route that used to answer has stopped, or the scan degraded further"
+          if [ "$errs" -gt 9 ]; then
+            echo "::error::$errs client-error responses, ceiling is 9 — a route that used to answer has stopped, a new operation was added without re-pinning, or the scan degraded further"
             exit 1
           fi
           grep -E 'FAIL-NEW|WARN-NEW|PASS:' zap-api.log | tail -3 >> "$GITHUB_STEP_SUMMARY" || true
