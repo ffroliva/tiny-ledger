@@ -862,10 +862,15 @@ jobs:
         id: gatling
         continue-on-error: true
         working-directory: loadtest
+        # The inputs reach the shell as variables, never as workflow text pasted into the script
+        # (SonarCloud S7630): whoever dispatches this run controls them.
+        env:
+          LEDGER_USERS: ${{ inputs.users }}
+          LEDGER_RAMP_SECONDS: ${{ inputs.rampSeconds }}
         run: >
           ../mvnw gatling:test
-          -Dledger.users=${{ inputs.users }}
-          -Dledger.rampSeconds=${{ inputs.rampSeconds }}
+          -Dledger.users="$LEDGER_USERS"
+          -Dledger.rampSeconds="$LEDGER_RAMP_SECONDS"
 
       - name: Upload results
         if: always()
