@@ -19,6 +19,7 @@ import com.ffroliva.tinyledger.ledger.domain.AssetSwapped;
 import com.ffroliva.tinyledger.ledger.domain.LedgerEvent;
 import com.ffroliva.tinyledger.ledger.domain.MovementType;
 import com.ffroliva.tinyledger.ledger.domain.Quantity;
+import com.ffroliva.tinyledger.ledger.domain.TaxLotSelector;
 import com.ffroliva.tinyledger.shared.AccountId;
 import com.ffroliva.tinyledger.shared.Money;
 import com.ffroliva.tinyledger.shared.TenantId;
@@ -198,6 +199,47 @@ class RecordSwapTest {
         assertThat(again.movement().outcome()).isEqualTo(Outcome.REJECTED_REPLAYED);
         assertThat(store.read(opened).stream().filter(e -> e instanceof AssetSwapped))
                 .isEmpty();
+    }
+
+    private AssetSwap variant(UUID uid, String outLot, TaxLotSelector selector) {
+        return new AssetSwap(
+                "alice",
+                false,
+                opened,
+                uid,
+                Quantity.of("VOO", AssetClass.EQUITY_ETF, "10"),
+                outLot,
+                selector,
+                Quantity.of("SCHX", AssetClass.EQUITY_ETF, "20"),
+                new Money(GBP, 460_000),
+                null,
+                new Money(GBP, 460_000),
+                "harvest");
+    }
+
+    @Test
+    void theSameUidWithAnotherSelectorIsAnIdempotencyConflict() {
+        UUID uid = UUID.randomUUID();
+        service.swap(variant(uid, null, TaxLotSelector.HIFO));
+
+        assertThat(service.swap(variant(uid, null, TaxLotSelector.HIFO))
+                        .movement()
+                        .outcome())
+                .isEqualTo(Outcome.REPLAYED);
+        assertThat(service.swap(variant(uid, null, null)).movement().outcome())
+                .as("a request that states no selector cannot contradict the recorded one")
+                .isEqualTo(Outcome.REPLAYED);
+        assertThatThrownBy(() -> service.swap(variant(uid, null, TaxLotSelector.FIFO)))
+                .isInstanceOf(IdempotencyConflictException.class);
+    }
+
+    @Test
+    void theSameUidNamingAnotherSoldLotIsAnIdempotencyConflict() {
+        UUID uid = UUID.randomUUID();
+        service.swap(variant(uid, "L1", null));
+
+        assertThatThrownBy(() -> service.swap(variant(uid, "L2", null)))
+                .isInstanceOf(IdempotencyConflictException.class);
     }
 
     @Test

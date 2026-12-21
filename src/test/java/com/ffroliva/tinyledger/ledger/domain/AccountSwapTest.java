@@ -88,6 +88,101 @@ class AccountSwapTest {
         return ((MovementRejected) events.getFirst()).reason();
     }
 
+    @Test // a lot is addressed by id when its piece is consumed on replay, so an id names one lot
+    void aTransferInReusingAHeldLotIdIsRefused() {
+        holding("VOO", "10", 500_000, "X", T);
+        long before = account().version();
+
+        List<MovementEvent> events = account()
+                .transferAsset(
+                        new AssetTransfer(
+                                "alice",
+                                false,
+                                id,
+                                UUID.randomUUID(),
+                                "IN",
+                                q("VOO", "5"),
+                                new Money(USD, 600),
+                                "X",
+                                null,
+                                null),
+                        T);
+
+        assertThat(reasonOf(events)).isEqualTo("lot-id-conflict");
+        assertThat(before).isEqualTo(account().version());
+    }
+
+    @Test // histories written before the guard may hold two lots under one id; consuming by id would be ambiguous
+    void aSwapOfALotWhoseIdIsHeldTwiceIsRefusedInsteadOfCorruptingTheReplay() {
+        deposit(100_000);
+        for (long basis : new long[] {1_000, 600}) {
+            Quantity amount = q("VOO", basis == 1_000 ? "10" : "5");
+            history.add(new AssetTransferred(
+                    id,
+                    account().version() + 1,
+                    T,
+                    UUID.randomUUID(),
+                    amount,
+                    new Money(USD, basis),
+                    List.of(new TaxLot("X", amount, new Money(USD, basis), T)),
+                    null,
+                    null,
+                    new Money(USD, 100_000),
+                    "alice"));
+        }
+
+        assertThat(reasonOf(account().swap(swap("15", 2_000, 100), T))).isEqualTo("lot-id-conflict");
+    }
+
+    @Test // replay applies the recorded pieces; a rule re-run would take the dearer lot instead of the named one
+    void aNamedLotThatIsNotTheRuleChoiceStillReplaysAgainstTheNamedLot() {
+        deposit(100_000);
+        holding("VOO", "10", 500_000, "CHEAP", T);
+        holding("VOO", "10", 900_000, "DEAR", T.plusSeconds(1));
+        AssetSwap named = new AssetSwap(
+                "alice",
+                false,
+                id,
+                UUID.randomUUID(),
+                q("VOO", "4"),
+                "CHEAP",
+                null,
+                q("SCHX", "20"),
+                new Money(USD, 1_000),
+                null,
+                new Money(USD, 1_000),
+                null);
+        history.addAll(account().swap(named, T.plusSeconds(2)));
+
+        List<TaxLot> lots = Account.rehydrate(history).lots("VOO", ETF);
+
+        assertThat(lots)
+                .extracting(
+                        lot -> lot.lotId() + ":" + lot.remaining().toDecimal().toPlainString())
+                .containsExactlyInAnyOrder("CHEAP:6.000000", "DEAR:10.000000");
+    }
+
+    @Test // a blank named lot is the same as none, as a blank bought-lot id already is
+    void aBlankNamedLotIsTreatedAsNoNamedLot() {
+        deposit(100_000);
+        holding("VOO", "10", 500_000, "L1", T);
+        AssetSwap blank = new AssetSwap(
+                "alice",
+                false,
+                id,
+                UUID.randomUUID(),
+                q("VOO", "10"),
+                " ",
+                null,
+                q("SCHX", "20"),
+                new Money(USD, 1_000),
+                null,
+                new Money(USD, 1_000),
+                null);
+
+        assertThat(swapped(account().swap(blank, T)).consumedLots()).hasSize(1);
+    }
+
     @Test
     void realisedPnlIsProceedsMinusTheConsumedBasis() {
         deposit(100_000);

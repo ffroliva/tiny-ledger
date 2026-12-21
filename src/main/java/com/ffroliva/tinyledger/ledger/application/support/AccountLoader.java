@@ -38,7 +38,7 @@ public final class AccountLoader {
         }
         // §6.4 D1: the role check already ran in the filter chain (SecurityConfig, ledger:writer).
         // This is the ownership term alone — ledger:admin widens it, and only it. The role term is
-        // untouched: an admin without ledger:writer never reaches this line at all (N15, Task 5).
+        // untouched: an admin without ledger:writer never reaches this line at all (N15).
         if (!account.owner().equals(caller) && !callerIsAdmin) throw new OwnershipException(caller, accountId);
         return account;
     }

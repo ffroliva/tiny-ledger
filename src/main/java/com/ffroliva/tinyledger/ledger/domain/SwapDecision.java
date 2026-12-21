@@ -54,7 +54,8 @@ final class SwapDecision {
             return reject(state, cmd, now, cmd.cost(), "currency-mismatch");
         }
 
-        List<TaxLot> candidates = cmd.outLotId() == null
+        boolean named = cmd.outLotId() != null && !cmd.outLotId().isBlank();
+        List<TaxLot> candidates = !named
                 ? state.soldAssetLots()
                 : state.soldAssetLots().stream()
                         .filter(lot -> lot.lotId().equals(cmd.outLotId()))
@@ -68,6 +69,16 @@ final class SwapDecision {
         TaxLotSelector selector = cmd.selector() != null ? cmd.selector() : TaxLotSelector.HIFO;
         List<TaxLot> consumed = selector.select(candidates, out).consumed();
 
+        if (consumed.stream()
+                .anyMatch(piece -> state.soldAssetLots().stream()
+                                .filter(lot -> lot.lotId().equals(piece.lotId()))
+                                .count()
+                        > 1)) {
+            // Histories written before lot ids were unique can hold two lots under one id. Replay finds a
+            // consumed piece by id, so it could not tell them apart: refuse rather than record a swap that
+            // would not replay.
+            return reject(state, cmd, now, none, "lot-id-conflict");
+        }
         String boughtLotId = cmd.inLotId() != null && !cmd.inLotId().isBlank()
                 ? cmd.inLotId()
                 : cmd.movementUid().toString();
@@ -88,7 +99,7 @@ final class SwapDecision {
                 cmd.movementUid(),
                 out,
                 consumed,
-                cmd.outLotId() == null ? selector : null,
+                named ? null : selector,
                 in,
                 new TaxLot(boughtLotId, in, cmd.cost(), now),
                 cmd.proceeds(),

@@ -69,11 +69,16 @@ public final class SwapRecorder {
                 && s.proceeds().equals(cmd.proceeds())
                 && s.purchaseCost().equals(cmd.cost())
                 && Objects.equals(s.reference(), cmd.reference())
-                && (cmd.outLotId() == null
-                        || s.consumedLots().stream().map(TaxLot::lotId).allMatch(cmd.outLotId()::equals))
+                && (!named(cmd)
+                        ? cmd.selector() == null || cmd.selector() == s.selector()
+                        : s.consumedLots().stream().map(TaxLot::lotId).allMatch(cmd.outLotId()::equals))
                 && (cmd.inLotId() == null
                         || cmd.inLotId().isBlank()
                         || s.acquiredLot().lotId().equals(cmd.inLotId()));
+    }
+
+    private static boolean named(AssetSwap cmd) {
+        return cmd.outLotId() != null && !cmd.outLotId().isBlank();
     }
 
     private static SwapResult resultOf(MovementEvent event, Outcome created, Outcome rejected) {

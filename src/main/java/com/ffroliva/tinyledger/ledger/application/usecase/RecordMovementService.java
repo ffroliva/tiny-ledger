@@ -134,7 +134,7 @@ public class RecordMovementService implements RecordMovementUseCase {
             case AssetSwapped _ -> false;
             case MovementRejected r -> r.accountId().equals(requested) && r.type() == type;
         };
-        // No AccountOpened arm to write: MovementEvent is sealed over exactly the four events that
+        // No AccountOpened arm to write: MovementEvent is sealed over exactly the five events that
         // carry a movementUid, so the compiler knows this switch is total. The uid comes straight off
         // the interface — the four-arm helper that threw for a case it could not receive is gone.
         if (!samePayload) throw new IdempotencyConflictException(event.movementUid());

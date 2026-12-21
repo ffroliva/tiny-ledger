@@ -992,7 +992,7 @@ components:
           example: 2
         type:
           type: string
-          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, MovementRejected]
+          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, AssetSwapped, MovementRejected]
           example: MoneyDeposited
         occurredAt:
           type: string
@@ -1054,7 +1054,7 @@ components:
           example: 2
         type:
           type: string
-          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, MovementRejected]
+          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, AssetSwapped, MovementRejected]
           example: MoneyDeposited
         occurredAt:
           type: string

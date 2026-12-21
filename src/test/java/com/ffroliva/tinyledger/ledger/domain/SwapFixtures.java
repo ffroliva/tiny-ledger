@@ -33,7 +33,7 @@ public final class SwapFixtures {
                 at,
                 UUID.randomUUID(),
                 sold,
-                List.of(new TaxLot("L1", sold, basis, at)),
+                List.of(new TaxLot("L1", sold, basis, at.minusSeconds(1))), // acquired before it was sold
                 TaxLotSelector.HIFO,
                 bought,
                 new TaxLot("L2", bought, new Money(currency, purchaseCost), at),

@@ -1,5 +1,6 @@
 package com.ffroliva.tinyledger.audit.adapter.in.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
@@ -181,6 +182,37 @@ class AuditControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.auditEntries[0].actor").doesNotExist())
                     .andExpect(jsonPath("$.auditEntries[1].actor").value("alice"));
+        }
+
+        @Test // a swap in the trail must not break the auditor's read of the whole page
+        void aSwapEntryIsServedByBothAuditorEndpoints() throws Exception {
+            AuditTrailPort.Page withSwap = new AuditTrailPort.Page(
+                    List.of(new AuditTrailPort.AuditEntry(
+                            ACCOUNT, "AssetSwapped", 4, OCCURRED, RECORDED, "{}", "alice")),
+                    null);
+            given(trail.eventStream(ACCOUNT, null, 50)).willReturn(withSwap);
+            given(trail.trail(new AuditTrailPort.TrailQuery(ACCOUNT, null, 50, null, null)))
+                    .willReturn(withSwap);
+
+            mvc.perform(get("/api/v1/accounts/{a}/events", ACCOUNT))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.events[0].type").value("AssetSwapped"));
+            mvc.perform(get("/api/v1/audit/entries").param("accountUid", ACCOUNT.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.auditEntries[0].type").value("AssetSwapped"));
+        }
+
+        @Test // the contract's enums are hand-listed; a new event type must not be able to miss them
+        void everyRegisteredEventTypeIsInBothContractEnums() {
+            for (String type : com.ffroliva.tinyledger.ledger.domain.LedgerEventType.registered()
+                    .keySet()) {
+                assertThat(com.ffroliva.tinyledger.api.generated.model.Event.TypeEnum.fromValue(type))
+                        .as("Event.type must list %s", type)
+                        .isNotNull();
+                assertThat(com.ffroliva.tinyledger.api.generated.model.AuditEntry.TypeEnum.fromValue(type))
+                        .as("AuditEntry.type must list %s", type)
+                        .isNotNull();
+            }
         }
 
         private static AuditTrailPort.Page page(String nextCursor) {

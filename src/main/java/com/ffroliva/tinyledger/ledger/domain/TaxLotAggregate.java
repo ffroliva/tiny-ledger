@@ -66,7 +66,6 @@ public final class TaxLotAggregate {
         return selection.consumed();
     }
 
-    /** The whole position: the lots folded into one number, which is the only place that number exists. */
     /**
      * Removes exactly the pieces a recorded disposal consumed. Replay uses this instead of re-running a
      * selection rule, so a lot named by the caller replays the same way as one a rule picked.
@@ -99,6 +98,7 @@ public final class TaxLotAggregate {
             TaxLot held = lots.get(i);
             if (held.lotId().equals(piece.lotId())
                     && held.remaining().microUnits() >= piece.remaining().microUnits()
+                    && held.acquiredAt().equals(piece.acquiredAt())
                     && held.costBasis().minorUnits() >= piece.costBasis().minorUnits()) {
                 return i;
             }
@@ -106,6 +106,7 @@ public final class TaxLotAggregate {
         return -1;
     }
 
+    /** The whole position: the lots folded into one number, which is the only place that number exists. */
     public Quantity quantity() {
         return lots.stream().map(TaxLot::remaining).reduce(zero, Quantity::plus);
     }

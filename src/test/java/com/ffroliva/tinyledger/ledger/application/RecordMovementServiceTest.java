@@ -84,7 +84,7 @@ class RecordMovementServiceTest {
                 null,
                 null));
         AssetSwapped swap =
-                SwapFixtures.swap(opened, 4, Instant.parse("2026-08-03T12:00:00Z"), GBP, 460_000, 450_000, 1_010_000);
+                SwapFixtures.swap(opened, 4, Instant.parse("2026-08-03T12:00:01Z"), GBP, 460_000, 450_000, 1_010_000);
         store.append(opened, 3, List.of(swap));
 
         Deposit reuse = new Deposit("alice", false, opened, swap.movementUid(), new Money(GBP, 1), null);

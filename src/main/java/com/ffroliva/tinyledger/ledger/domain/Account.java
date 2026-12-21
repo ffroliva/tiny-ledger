@@ -155,6 +155,17 @@ public final class Account {
                     : cmd.movementUid().toString();
             TaxLot lot = new TaxLot(lotId, qty, basis, now);
             TaxLotAggregate book = getOrCreateAggregate(qty.symbol(), qty.assetClass());
+            if (book.lots().stream().anyMatch(held -> held.lotId().equals(lotId))) {
+                return List.of(new MovementRejected(
+                        id,
+                        version + 1,
+                        now,
+                        cmd.movementUid(),
+                        MovementType.ASSET_TRANSFER,
+                        basis,
+                        "lot-id-conflict",
+                        cmd.caller()));
+            }
             book.acquire(lot);
             return List.of(new AssetTransferred(
                     id,
