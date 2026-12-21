@@ -57,6 +57,41 @@ public interface EventStoreContract {
         assertThat(store.findByMovementUid(uid)).isPresent();
     }
 
+    private static AssetTransferred assetTransfer(AccountId id, long version, UUID uid) {
+        Quantity tenShares = Quantity.of("VOO", AssetClass.EQUITY_ETF, "10.000000");
+        return new AssetTransferred(
+                id,
+                version,
+                T,
+                uid,
+                tenShares,
+                new Money(GBP, 4_000_00),
+                List.of(new TaxLot("lot-1", tenShares, new Money(GBP, 4_000_00), T)),
+                TaxLotSelector.FIFO,
+                "buy VOO",
+                new Money(GBP, 0),
+                "alice");
+    }
+
+    /**
+     * A replayed asset-transfer PUT must be recognised by its movement uid, exactly as a replayed
+     * deposit is. The Postgres store wrote {@code client_movement_uid = NULL} for this event type, so
+     * the replay was not found and a second event could be booked.
+     */
+    @Test
+    default void anAssetTransferIsFoundByItsMovementUidAndAReplayIsRefused() {
+        EventStorePort store = store();
+        AccountId a = newStream(store);
+        AccountId b = newStream(store);
+        UUID uid = UUID.randomUUID();
+        store.append(a, 1, List.of(assetTransfer(a, 2, uid)));
+
+        assertThat(store.findByMovementUid(uid)).isPresent();
+
+        List<LedgerEvent> sameUidOtherStream = List.of(assetTransfer(b, 2, uid));
+        assertThatThrownBy(() -> store.append(b, 1, sameUidOtherStream)).isInstanceOf(DuplicateMovementException.class);
+    }
+
     @Test
     default void concurrentAppendsYieldExactlyOneWinner() throws Exception {
         EventStorePort store = store();
