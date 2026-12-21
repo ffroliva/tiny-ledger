@@ -43,8 +43,7 @@ import org.springframework.web.client.RestClient;
  *
  * <p>Runs under {@code standalone}, so it starts no containers and stays on the fast {@code verify}
  * path (ADR 0003). The management chain is profile-independent, so {@code full} would prove nothing
- * extra here — and {@code standalone} proves one thing {@code full} could not: see
- * {@link #redisBeingDownDoesNotMakeTheInstanceUnready()}.
+ * extra here. The readiness-group guard is {@link #redisBeingDownDoesNotMakeTheInstanceUnready}.
  *
  * <p>{@code management.server.port=0} takes a random free port so parallel runs cannot collide;
  * {@code @LocalManagementPort} reads back which one. {@code management.server.address} is inherited
@@ -149,16 +148,17 @@ class ActuatorProbeTest {
 
     /**
      * ADR 0004 / E10: the ledger must keep serving while Redis is down, so {@code redis} is
-     * deliberately absent from the readiness group. Measured 2026-08-07 and this is why the test can
-     * live on the fast path: {@code spring-boot-starter-data-redis} is an unconditional dependency, so
-     * Boot auto-configures {@code RedisHealthIndicator} under {@code standalone} too — where no Redis
-     * exists and none is wanted, {@code RateLimitConfig} using Caffeine there. Its contributor
-     * therefore reads {@code DOWN} with no container running at all, which makes this the assertion
-     * that fails the moment someone "completes" the readiness group. E10's own coverage needs a real
-     * outage under {@code -Pit}; this needs nothing.
+     * deliberately absent from the readiness group. Under {@code standalone} the Redis health
+     * contributor is disabled altogether (see {@link #redisHealthContributorIsAbsentInStandalone}), so
+     * a live readiness probe can no longer observe a Redis outage. The guard is therefore the group's
+     * declared membership: it must stay exactly {@code readinessState}, and the probe must answer
+     * {@code 200}. E10's own coverage with a real outage needs {@code -Pit}.
      */
     @Test
-    void redisBeingDownDoesNotMakeTheInstanceUnready() {
+    void redisBeingDownDoesNotMakeTheInstanceUnready(@Autowired Environment env) {
+        assertThat(env.getProperty("management.endpoint.health.group.readiness.include"))
+                .as("the readiness group must not list the redis contributor")
+                .isEqualTo("readinessState");
         assertThat(statusOfManagement("health/readiness")).isEqualTo(200);
     }
 

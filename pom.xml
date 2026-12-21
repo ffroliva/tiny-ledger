@@ -141,8 +141,8 @@
          spring-boot-starter-opentelemetry (4.1.0) brings micrometer-registry-otlp,
          micrometer-tracing-bridge-otel and opentelemetry-exporter-otlp, plus
          spring-boot-micrometer-tracing-opentelemetry and spring-boot-opentelemetry. Every version
-         comes from the Boot BOM (micrometer 1.17.0, micrometer-tracing 1.7.0, opentelemetry 1.62.0),
-         so nothing is pinned here.
+         comes from the Boot BOM (micrometer 1.17.0, micrometer-tracing 1.7.0), so nothing is pinned
+         here. The one exception is the opentelemetry.version override declared in the properties above.
 
          Micrometer Tracing over the OTel BRIDGE, never the OTel Java agent (ADR 0005): domain spans
          are written explicitly and stay reviewable in the source. Export is off by default in
