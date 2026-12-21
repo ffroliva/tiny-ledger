@@ -67,6 +67,45 @@ public final class TaxLotAggregate {
     }
 
     /** The whole position: the lots folded into one number, which is the only place that number exists. */
+    /**
+     * Removes exactly the pieces a recorded disposal consumed. Replay uses this instead of re-running a
+     * selection rule, so a lot named by the caller replays the same way as one a rule picked.
+     */
+    public void consume(List<TaxLot> consumed) {
+        for (TaxLot piece : consumed) {
+            zero.requireSameAsset(piece.remaining());
+            int at = indexOfLotHolding(piece);
+            if (at < 0) {
+                throw new IllegalStateException("lot %s does not hold %s"
+                        .formatted(piece.lotId(), piece.remaining().toDecimal()));
+            }
+            TaxLot held = lots.get(at);
+            if (held.remaining().equals(piece.remaining())) {
+                lots.remove(at);
+            } else {
+                lots.set(
+                        at,
+                        new TaxLot(
+                                held.lotId(),
+                                held.remaining().minus(piece.remaining()),
+                                held.costBasis().minus(piece.costBasis()),
+                                held.acquiredAt()));
+            }
+        }
+    }
+
+    private int indexOfLotHolding(TaxLot piece) {
+        for (int i = 0; i < lots.size(); i++) {
+            TaxLot held = lots.get(i);
+            if (held.lotId().equals(piece.lotId())
+                    && held.remaining().microUnits() >= piece.remaining().microUnits()
+                    && held.costBasis().minorUnits() >= piece.costBasis().minorUnits()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public Quantity quantity() {
         return lots.stream().map(TaxLot::remaining).reduce(zero, Quantity::plus);
     }

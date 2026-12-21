@@ -20,7 +20,7 @@ import java.util.UUID;
  * type carrying a movement UID has to say so by joining this interface.
  */
 public sealed interface MovementEvent extends LedgerEvent
-        permits MoneyDeposited, MoneyWithdrawn, AssetTransferred, MovementRejected {
+        permits MoneyDeposited, MoneyWithdrawn, AssetTransferred, AssetSwapped, MovementRejected {
 
     /** The client-supplied identity of the movement — its dedup key and its permanent name (§6.3). */
     UUID movementUid();

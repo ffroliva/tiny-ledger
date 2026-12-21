@@ -226,6 +226,11 @@ public final class Account {
                             .dispose(e.quantity().negated(), sel);
                 }
             }
+            case AssetSwapped e -> {
+                getOrCreateAggregate(e.out().symbol(), e.out().assetClass()).consume(e.consumedLots());
+                getOrCreateAggregate(e.in().symbol(), e.in().assetClass()).acquire(e.acquiredLot());
+                balanceMinorUnits = e.balanceAfter().minorUnits();
+            }
             case MovementRejected _ -> {
                 /* recorded, no balance change */
             }

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import com.ffroliva.tinyledger.ledger.domain.AssetClass;
 import com.ffroliva.tinyledger.ledger.domain.AssetTransferred;
 import com.ffroliva.tinyledger.ledger.domain.Quantity;
+import com.ffroliva.tinyledger.ledger.domain.SwapFixtures;
 import com.ffroliva.tinyledger.ledger.domain.TaxLot;
 import com.ffroliva.tinyledger.ledger.domain.TaxLotSelector;
 import com.ffroliva.tinyledger.shared.AccountId;
@@ -104,6 +105,39 @@ class PostgresBalanceProjectionTest {
                         any(),
                         any(),
                         eq(accountId.value()));
+    }
+
+    @Test
+    void appliesAssetSwappedAsOneBalanceUpdateAndOneHistoryRow() {
+        AccountId accountId = AccountId.random();
+        given(jdbcTemplate.queryForList(anyString(), eq(Long.class), eq(accountId.value())))
+                .willReturn(List.of(2L));
+
+        projection.apply(SwapFixtures.swap(accountId, 3, NOW, GBP, 460_000, 470_000, 990_000));
+
+        verify(jdbcTemplate)
+                .update(
+                        eq(
+                                "UPDATE balance_projections SET balance_minor_units = ?, stream_version = ?, as_of = ?, currency = ? WHERE account_id = ?"),
+                        eq(990_000L),
+                        eq(3L),
+                        any(),
+                        eq("GBP"),
+                        eq(accountId.value()));
+        verify(jdbcTemplate)
+                .update(
+                        anyString(),
+                        any(),
+                        eq(accountId.value()),
+                        eq("ASSET_SWAP"),
+                        eq("OUT"),
+                        eq("GBP"),
+                        eq(10_000L),
+                        eq("GBP"),
+                        eq(990_000L),
+                        any(),
+                        any(),
+                        any());
     }
 
     @Test

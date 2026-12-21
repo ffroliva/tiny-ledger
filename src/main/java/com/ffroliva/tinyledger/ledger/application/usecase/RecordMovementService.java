@@ -133,6 +133,9 @@ public class RecordMovementService implements RecordMovementUseCase {
                                 || a.quantity().equals(quantity)
                                 || a.quantity().negated().equals(quantity))
                         && java.util.Objects.equals(a.reference(), reference);
+            // A swap is recorded only through its own endpoint, so a deposit, withdrawal or transfer that
+            // arrives under a swap's uid is a different request reusing the key.
+            case AssetSwapped _ -> false;
             case MovementRejected r -> r.accountId().equals(requested) && r.type() == type;
         };
         // No AccountOpened arm to write: MovementEvent is sealed over exactly the four events that
@@ -179,6 +182,8 @@ public class RecordMovementService implements RecordMovementUseCase {
                         null,
                         a.quantity(),
                         a.taxLots());
+            case AssetSwapped s ->
+                throw new IllegalStateException("swap " + s.movementUid() + " does not come from this use case");
             case MovementRejected r ->
                 new MovementResult(
                         r.accountId(),

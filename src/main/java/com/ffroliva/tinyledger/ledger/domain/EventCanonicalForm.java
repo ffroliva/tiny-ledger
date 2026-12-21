@@ -91,6 +91,7 @@ public final class EventCanonicalForm {
                 field(out, e.reference());
                 field(out, money(e.balanceAfter()));
             }
+            case AssetSwapped e -> throw new UnsupportedCanonicalFormException(V1, e.eventType());
             case MovementRejected e -> {
                 field(out, e.movementUid().toString());
                 field(out, e.type() == null ? null : e.type().name());
