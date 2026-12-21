@@ -21,6 +21,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -72,6 +73,16 @@ public class ErrorHandlingAdvice {
     @ExceptionHandler(TinyLedgerException.class)
     ResponseEntity<ProblemDetail> catalogued(TinyLedgerException exception) {
         return problem(exception.code(), exception.args());
+    }
+
+    /**
+     * The client closed the connection while the response was being written. Nobody is left to receive a
+     * body and the abort is routine, so it is logged at debug without a stack trace and nothing is written.
+     * Only the direct type is handled; an abort wrapped in another exception has not been observed.
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    void clientAbort(AsyncRequestNotUsableException exception) {
+        log.debug("client closed the connection before the response was written: {}", exception.getMessage());
     }
 
     /**
