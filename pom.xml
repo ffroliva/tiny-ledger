@@ -83,6 +83,13 @@
          measurement that matters is the next Dependency-Check run, not this comment. -->
     <tomcat.version>11.0.25</tomcat.version>
 
+    <!-- OVERRIDES spring-boot-dependencies 4.1.2 (which manages opentelemetry.version at 1.62.0)
+         via the Spring Boot BOM's opentelemetry-bom import so every io.opentelemetry:* artifact
+         stays aligned. Fixes GHSA-ccrj-gw8r-854m (CVE-2026-118259, CVSS 5.3): quadratic CPU in
+         W3C tracestate parsing. Remove this override once the Spring Boot BOM manages 1.67.0 or
+         later. -->
+    <opentelemetry.version>1.67.0</opentelemetry.version>
+
     <sonar.host.url>https://sonarcloud.io</sonar.host.url>
     <sonar.organization>ffroliva-github</sonar.organization>
     <sonar.projectKey>ffroliva_tiny-ledger</sonar.projectKey>
