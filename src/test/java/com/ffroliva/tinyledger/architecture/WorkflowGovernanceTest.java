@@ -175,9 +175,61 @@ class WorkflowGovernanceTest {
         assertThat(violations("good.yml", workflow.lines().toList())).isEmpty();
     }
 
+    @Test
+    void theCheckerRejectsAnInputInterpolatedIntoAShellCommand() {
+        String workflow = """
+                name: injectable
+                on: workflow_dispatch
+                permissions:
+                  contents: read
+                jobs:
+                  load:
+                    runs-on: ubuntu-latest
+                    timeout-minutes: 10
+                    steps:
+                      - run: >
+                          ./mvnw gatling:test
+                          -Dledger.users=${{ inputs.users }}
+                """;
+
+        assertThat(violations("injectable.yml", workflow.lines().toList()))
+                .singleElement()
+                .satisfies(v -> assertThat(v).contains("inputs.users").contains("env"));
+    }
+
+    @Test
+    void theCheckerPassesAnInputHandedToTheShellThroughEnv() {
+        // The must-score-zero half: the safe form puts the expression on an env mapping value, and
+        // the shell then reads a quoted variable, so the workflow author's text is never parsed as code.
+        String workflow = """
+                name: safe
+                on: workflow_dispatch
+                permissions:
+                  contents: read
+                jobs:
+                  load:
+                    runs-on: ubuntu-latest
+                    timeout-minutes: 10
+                    steps:
+                      - env:
+                          LEDGER_USERS: ${{ inputs.users }}
+                        run: ./mvnw gatling:test -Dledger.users="$LEDGER_USERS"
+                """;
+
+        assertThat(violations("safe.yml", workflow.lines().toList())).isEmpty();
+    }
+
     // ---------------------------------------------------------------------------------------
     // The checker itself.
     // ---------------------------------------------------------------------------------------
+
+    // An expression that carries input from whoever triggers the workflow. Interpolated into a `run:`
+    // script it is pasted into the shell text before the shell parses it (SonarCloud S7630).
+    private static final Pattern UNTRUSTED_EXPRESSION =
+            Pattern.compile("\\$\\{\\{\\s*(inputs|github\\.event)\\.[^}]*}}");
+    // `KEY: ${{ ... }}` is a YAML mapping value (env, with, if), which no shell ever parses.
+    private static final Pattern MAPPING_VALUE =
+            Pattern.compile("^\\s*-?\\s*[A-Za-z_][A-Za-z0-9_-]*:\\s*['\"]?\\$\\{\\{.*");
 
     private static final Pattern JOB_HEADER = Pattern.compile("^ {2}([A-Za-z0-9_-]+):\\s*$");
     // The trailing `(#.*)?` is not decoration: without it this pattern rejected
@@ -192,8 +244,22 @@ class WorkflowGovernanceTest {
     private static List<String> violations(String name, List<String> lines) {
         List<String> found = new ArrayList<>();
         found.addAll(permissionViolations(name, lines));
+        found.addAll(injectionViolations(name, lines));
         for (Job job : jobs(lines)) {
             found.addAll(jobViolations(name, job));
+        }
+        return found;
+    }
+
+    private static List<String> injectionViolations(String name, List<String> lines) {
+        List<String> found = new ArrayList<>();
+        for (String line : lines) {
+            if (line.strip().startsWith("#") || MAPPING_VALUE.matcher(line).matches()) continue;
+            Matcher expression = UNTRUSTED_EXPRESSION.matcher(line);
+            while (expression.find()) {
+                found.add(name + ": `" + expression.group() + "` is interpolated into a script; pass it"
+                        + " through an `env:` entry and quote the variable instead");
+            }
         }
         return found;
     }
