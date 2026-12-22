@@ -97,18 +97,6 @@
 
   <suppress until="2026-11-08Z">
     <notes>
-      kotlin-stdlib 2.3.21. Accepted because no STABLE upgrade exists: the next published release of
-      org.jetbrains.kotlin is 2.4.20-Beta2 (Maven Central, checked 2026-08-08). Reached here via a
-      `cpe:2.3:a:jetbrains:kotlin` mapping — a product-level CPE for a language distribution matched
-      against a stdlib jar — which is the classic over-match shape, but that is context and not the
-      justification. Re-check for a stable 2.4.x at expiry.
-    </notes>
-    <packageUrl regex="true">^pkg:maven/org\.jetbrains\.kotlin/kotlin-stdlib@2\.3\.21$</packageUrl>
-    <cve>CVE-2026-53914</cve>
-  </suppress>
-
-  <suppress until="2026-11-08Z">
-    <notes>
       opentelemetry-semconv 1.41.1. This one is NOT "no upgrade exists" — 1.43.0 is published. It is
       accepted because the artefact arrives transitively and is managed by no Spring Boot version
       property, so pinning it means adding a dependencyManagement entry that overrides what the

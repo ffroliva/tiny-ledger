@@ -50,7 +50,7 @@ public abstract class AbstractIntegrationTest {
     public static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:7-alpine"));
 
     public static final ConfluentKafkaContainer KAFKA =
-            new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:8.4.0"));
+            new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:8.4.1"));
 
     public static final GenericContainer<?> KEYCLOAK = new GenericContainer<>(
                     DockerImageName.parse("quay.io/keycloak/keycloak:26.8.1"))

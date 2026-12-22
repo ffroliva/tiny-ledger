@@ -10,3 +10,14 @@ CVE-2026-56858
 CVE-2026-56859
 CVE-2026-56860
 CVE-2026-56862
+
+# Go standard library advisories published 2026-12 (fixed in Go 1.26.12 and 1.27.5) in the Paketo
+# ca-certificates and jvm-vendors buildpack helper binaries. They remain in the latest
+# builder-noble-java-tiny (sha256:04d4b4b0, checked 2026-12-21). The application is pure Java 25 on the
+# JVM; these Go helpers run only at image start and in no request path. Each entry expires so that it
+# fails again instead of being forgotten: re-check when Paketo ships buildpacks built with Go >= 1.26.12.
+CVE-2026-97044 exp:2027-02-15
+CVE-2026-97048 exp:2027-02-15
+CVE-2026-97049 exp:2027-02-15
+CVE-2026-97050 exp:2027-02-15
+CVE-2026-97053 exp:2027-02-15

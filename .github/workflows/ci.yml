@@ -251,12 +251,12 @@ jobs:
           # than defaulting to 0, or a newly added service would escape this gate on arrival.
           ceiling() {
             case "$1" in
-              confluentinc/cp-kafka:8.4.0)                  echo  18 ;;  # re-pinned: run 41616453103 measured 18 on 8.4.0, up from 16 — CVEs published upstream against the same tag (2026-11-03)
-              quay.io/keycloak/keycloak:26.8.1)             echo   1 ;;  # re-pinned: sbx-bench run 41486008014 measured 1 on 26.8.1, down from 24 on 26.7.2 (2026-11-02)
-              postgres:16-alpine)                           echo  26 ;;  # re-pinned: sbx-bench run 41486008014 measured 26, up from 24 — CVEs published upstream against the floating tag (2026-11-02)
-              redis:7-alpine)                               echo   0 ;;
-              otel/opentelemetry-collector-contrib:0.164.0) echo   1 ;;  # re-pinned: sbx-bench run 41486008014 measured 1 on 0.164.0, down from 29 on 0.158.0 (2026-11-02)
-              traefik:v3.7.17@sha256:30ff62491aacdb862ceb8c9edcf2627da638d7deafdd4b6dab32fe34f8aa3e90) echo 0 ;;  # re-pinned: sbx-bench run 41486008014 measured 0 on v3.7.17, down from 25 on v3.7.10 (2026-11-02)
+              confluentinc/cp-kafka:8.4.1)                  echo  23 ;;  # bumped from 8.4.0 (48 fixable on 8.4.0 on 2026-12-21); measured 23 on 8.4.1, the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags
+              quay.io/keycloak/keycloak:26.8.1)             echo  12 ;;  # re-pinned: measured 12 on 26.8.1, up from 1 — CVEs published upstream against the same tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21)
+              postgres:16-alpine)                           echo  33 ;;  # re-pinned: measured 33, up from 26 — CVEs published upstream against the floating tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21)
+              redis:7-alpine)                               echo  13 ;;  # re-pinned: measured 13, up from 0 — CVEs published upstream against the floating tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21). Largest regression: take 8-alpine or a patched 7.x when one is measured clean.
+              otel/opentelemetry-collector-contrib:0.164.0) echo   9 ;;  # re-pinned: measured 9 on 0.164.0, up from 1 — CVEs published upstream against the same tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21)
+              traefik:v3.7.23@sha256:b6dce0b5902ca369f049d44a97f4932856472682764e2572f760694a9e61c968) echo 3 ;;  # bumped from v3.7.17 (19 fixable on v3.7.17 on 2026-12-21); measured 3 on v3.7.23, the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags
               *)                                            echo  -1 ;;
             esac
           }
