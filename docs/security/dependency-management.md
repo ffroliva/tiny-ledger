@@ -52,7 +52,6 @@ below.
 |---|---|---|---|
 | PostgreSQL (compose, kind, Testcontainers) | Track 18; Renovate does not propose 19 | Current supported major with a long support window; 19 is a first-year release | 2026-12-21 |
 | PostgreSQL (production, `deploy/terraform`) | Held at 16 until a planned migration | An engine major upgrade needs a rehearsed procedure and a rollback; an image bump does not perform one | 2026-12-21 |
-| Traefik (compose) | Held at v3.7.23; v3.8.x is not adopted | v3.8.3 measured the same 3 fixable findings, and the `e2e` and `zap` jobs failed to start the proxy on it (`0.0.0.0:443` reported in use) while passing on v3.7.23. Adopt a 3.8 release once the start-up failure is diagnosed; a Renovate PR for it stays red until then, which is the intended signal | 2026-12-22 |
 
 ## Accepted exceptions (the register)
 
