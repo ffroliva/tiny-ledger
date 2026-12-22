@@ -251,8 +251,8 @@ jobs:
           # than defaulting to 0, or a newly added service would escape this gate on arrival.
           ceiling() {
             case "$1" in
-              confluentinc/cp-kafka:8.4.1)                  echo  23 ;;  # bumped from 8.4.0 (48 fixable on 8.4.0 on 2026-12-21); measured 23 on 8.4.1, the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags
-              quay.io/keycloak/keycloak:26.8.4)             echo   0 ;;  # measured 0 by the Stage 11d run on PR #143: clean
+              confluentinc/cp-kafka:8.4.1)                  echo  28 ;;  # re-pinned: measured 28 by the Stage 11d run on main after #141 (was 23): five newly published base-image advisories (RHEL sqlite-libs, glibc, openssl, python3, Guava); no newer cp-kafka exists; EX-004
+              quay.io/keycloak/keycloak:26.8.4)             echo   2 ;;  # re-pinned: measured 2 by the Stage 11d run on main after #141 (was 0): sqlite-libs CVE-2026-154739 and CVE-2026-154740, fixed in 3.34.1-13.el9_9; no newer keycloak exists; EX-005
               postgres:18.7-alpine3.25)                     echo  33 ;;  # measured 33 by the Stage 11d run on PR #143: 3 busybox (fix in 1.38.0-r12) and 30 in the image's gosu, built with Go 1.24.6; EX-001
               redis:8.6.10-alpine3.23)                      echo   9 ;;  # measured 9 by the Stage 11d run on PR #143: 3 busybox packages (fix in 1.37.0-r31) in the Alpine base; EX-002
               otel/opentelemetry-collector-contrib:0.167.0) echo   0 ;;  # measured 0 by the Stage 11d run on PR #143: clean
