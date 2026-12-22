@@ -20,7 +20,10 @@ case "${1:-}" in
   start)
     rm -f "$rc"
     touch "$started"
-    nohup bash -c "./mvnw -q spring-boot:build-image -DskipTests >'$log' 2>&1; echo \$? >'$rc'" \
+    # Full plugin coordinates, not the `spring-boot:` prefix: resolving the prefix downloads group
+    # metadata from Maven Central, and when that fetch flakes the build dies with "No plugin found for
+    # prefix 'spring-boot'" (seen on CI, 2026-12-22). The version comes from the Boot parent.
+    nohup bash -c "./mvnw -q org.springframework.boot:spring-boot-maven-plugin:build-image -DskipTests >'$log' 2>&1; echo \$? >'$rc'" \
       >/dev/null 2>&1 &
     echo "image build started in the background (pid $!)"
     ;;
