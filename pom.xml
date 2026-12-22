@@ -281,7 +281,7 @@
               Bumping means changing the digests deliberately, which is the point.
             -->
             <builder>paketobuildpacks/builder-noble-java-tiny@sha256:04d4b4b09165191e456a0ee6f5388a75dc9474126da5cfab0224186098159ed5</builder>
-            <runImage>paketobuildpacks/ubuntu-noble-run-tiny@sha256:7e7ce140cc70c99291974eef8ac9b508442c3f8960a1b6a9e6ab9f487af36bab</runImage>
+            <runImage>paketobuildpacks/ubuntu-noble-run-tiny@sha256:aac76dcf1e03412b77c200a98d8b7702186caeb687d09c682b2f228c560eb67c</runImage>
             <env>
               <!--
                 Spec v3.36 / #11. The CURRENT names — BP_JVM_CDS_ENABLED and
