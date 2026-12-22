@@ -94,6 +94,19 @@ public class PostgresBalanceProjection implements BalanceProjectionPort {
                         e.occurredAt(),
                         e.reference());
             }
+            case AssetSwapped e -> {
+                if (isAlreadyApplied(e.accountId(), e.version())) return;
+                updateBalance(e.accountId(), e.balanceAfter(), e.version(), e.occurredAt());
+                insertHistory(
+                        e.movementUid(),
+                        e.accountId(),
+                        MovementType.ASSET_SWAP,
+                        e.netCash().isNegative() ? TransactionView.OUT : TransactionView.IN,
+                        e.cashMoved(),
+                        e.balanceAfter(),
+                        e.occurredAt(),
+                        e.reference());
+            }
             case MovementRejected e -> {
                 if (isAlreadyApplied(e.accountId(), e.version())) return;
                 jdbcTemplate.update(

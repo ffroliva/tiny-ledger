@@ -36,6 +36,30 @@ class NotificationRulesTest {
         assertThat(notification.at()).isEqualTo(T0);
     }
 
+    @Test // a swap moves value in both legs, so the larger leg is what the threshold judges
+    void aLargeSwapProducesALargeMovementNotificationForItsLargerLeg() {
+        AssetSwapped swap = SwapFixtures.swap(account, 3, T0, GBP, 1_500_000, 400_000, 2_000_000);
+
+        Notification notification = rules.evaluate(swap).orElseThrow();
+
+        assertThat(notification.kind()).isEqualTo("LARGE_MOVEMENT");
+        assertThat(notification.movementUid()).isEqualTo(swap.movementUid());
+        assertThat(notification.amount()).isEqualTo(new Money(GBP, 1_500_000));
+    }
+
+    @Test
+    void aSwapWhoseLargerLegIsThePurchaseStillNotifies() {
+        AssetSwapped swap = SwapFixtures.swap(account, 3, T0, GBP, 400_000, 1_500_000, 2_000_000);
+
+        assertThat(rules.evaluate(swap).orElseThrow().amount()).isEqualTo(new Money(GBP, 1_500_000));
+    }
+
+    @Test
+    void aSmallSwapProducesNoNotification() {
+        assertThat(rules.evaluate(SwapFixtures.swap(account, 3, T0, GBP, 400_000, 450_000, 2_000_000)))
+                .isEmpty();
+    }
+
     @Test
     void depositBelowThresholdProducesNoNotification() {
         MoneyDeposited event = new MoneyDeposited(

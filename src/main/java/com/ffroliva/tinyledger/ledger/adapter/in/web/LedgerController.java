@@ -109,6 +109,13 @@ public class LedgerController implements MovementsApi {
                 request);
     }
 
+    @Override
+    public ResponseEntity<com.ffroliva.tinyledger.api.generated.model.AssetSwapRecord> putAssetSwap(
+            UUID accountUid, UUID swapUid, com.ffroliva.tinyledger.api.generated.model.AssetSwapRequest request) {
+        return respondSwap(recordMovement.swap(LedgerApiMapper.toSwapCommand(
+                accountUid, swapUid, request, callerPrincipal.current(), callerPrincipal.isAdmin())));
+    }
+
     @GetMapping(
             path = "/api/v1/accounts/{accountUid}/balance",
             params = "consistency=strong",
@@ -129,6 +136,16 @@ public class LedgerController implements MovementsApi {
                 ResponseEntity.status(HttpStatus.CREATED).body(LedgerApiMapper.toTransaction(result, request));
             case REPLAYED -> ResponseEntity.ok(LedgerApiMapper.toTransaction(result, request));
             case REJECTED, REJECTED_REPLAYED -> throw LedgerApiMapper.rejection(result);
+        };
+    }
+
+    private static ResponseEntity<com.ffroliva.tinyledger.api.generated.model.AssetSwapRecord> respondSwap(
+            com.ffroliva.tinyledger.ledger.application.port.in.SwapResult result) {
+        return switch (result.movement().outcome()) {
+            case CREATED ->
+                ResponseEntity.status(HttpStatus.CREATED).body(LedgerApiMapper.toAssetSwapRecord(result.swap()));
+            case REPLAYED -> ResponseEntity.ok(LedgerApiMapper.toAssetSwapRecord(result.swap()));
+            case REJECTED, REJECTED_REPLAYED -> throw LedgerApiMapper.rejection(result.movement());
         };
     }
 

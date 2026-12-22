@@ -1,5 +1,6 @@
 package com.ffroliva.tinyledger.ledger.domain;
 
+import com.ffroliva.tinyledger.ledger.application.port.in.AssetSwap;
 import com.ffroliva.tinyledger.ledger.application.port.in.AssetTransfer;
 import com.ffroliva.tinyledger.ledger.application.port.in.Deposit;
 import com.ffroliva.tinyledger.ledger.application.port.in.OpenAccount;
@@ -154,6 +155,17 @@ public final class Account {
                     : cmd.movementUid().toString();
             TaxLot lot = new TaxLot(lotId, qty, basis, now);
             TaxLotAggregate book = getOrCreateAggregate(qty.symbol(), qty.assetClass());
+            if (book.lots().stream().anyMatch(held -> held.lotId().equals(lotId))) {
+                return List.of(new MovementRejected(
+                        id,
+                        version + 1,
+                        now,
+                        cmd.movementUid(),
+                        MovementType.ASSET_TRANSFER,
+                        basis,
+                        "lot-id-conflict",
+                        cmd.caller()));
+            }
             book.acquire(lot);
             return List.of(new AssetTransferred(
                     id,
@@ -202,6 +214,23 @@ public final class Account {
         }
     }
 
+    /**
+     * Sells one asset and buys another inside this account, atomically. See {@link SwapDecision}; this
+     * method only hands it the account's current state, so a decision never mutates the aggregate.
+     */
+    public List<MovementEvent> swap(AssetSwap cmd, Instant now) {
+        return SwapDecision.decide(
+                new SwapDecision.State(
+                        id,
+                        version,
+                        currency,
+                        balance(),
+                        lots(cmd.out().symbol(), cmd.out().assetClass()),
+                        lots(cmd.in().symbol(), cmd.in().assetClass())),
+                cmd,
+                now);
+    }
+
     private void apply(LedgerEvent event) {
         if (event.version() != version + 1) {
             throw new IllegalStateException(
@@ -225,6 +254,11 @@ public final class Account {
                     getOrCreateAggregate(e.quantity().symbol(), e.quantity().assetClass())
                             .dispose(e.quantity().negated(), sel);
                 }
+            }
+            case AssetSwapped e -> {
+                getOrCreateAggregate(e.out().symbol(), e.out().assetClass()).consume(e.consumedLots());
+                getOrCreateAggregate(e.in().symbol(), e.in().assetClass()).acquire(e.acquiredLot());
+                balanceMinorUnits = e.balanceAfter().minorUnits();
             }
             case MovementRejected _ -> {
                 /* recorded, no balance change */

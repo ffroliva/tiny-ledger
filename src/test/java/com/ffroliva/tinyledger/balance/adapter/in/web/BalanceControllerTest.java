@@ -187,6 +187,40 @@ class BalanceControllerTest {
                 .andExpect(jsonPath("$.links.next").value(not(containsString("+"))));
     }
 
+    @Test // the projection stores the direction a movement moved cash; the feed must report that, not guess from the
+    // type
+    void theFeedReportsTheDirectionTheProjectionStored() throws Exception {
+        TransactionView swapIn = new TransactionView(
+                MOVEMENT,
+                new AccountId(ACCOUNT),
+                MovementType.ASSET_SWAP,
+                TransactionView.IN,
+                Money.of("GBP", 600),
+                Money.of("GBP", 10_600),
+                TransactionView.SETTLED,
+                NOW,
+                NOW,
+                null);
+        TransactionView transferIn = new TransactionView(
+                UUID.randomUUID(),
+                new AccountId(ACCOUNT),
+                MovementType.ASSET_TRANSFER,
+                TransactionView.IN,
+                Money.of("GBP", 0),
+                Money.of("GBP", 10_600),
+                TransactionView.SETTLED,
+                NOW,
+                NOW,
+                null);
+        given(queryHistory.history(any(), any(), any())).willReturn(new HistoryPage(List.of(swapIn, transferIn), null));
+
+        mvc.perform(get("/api/v1/accounts/{a}/transactions", ACCOUNT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactions[0].type").value("ASSET_SWAP"))
+                .andExpect(jsonPath("$.transactions[0].direction").value("IN"))
+                .andExpect(jsonPath("$.transactions[1].direction").value("IN"));
+    }
+
     @Test // §7: absent once the feed is exhausted
     void exhaustedFeedHasNoNextLink() throws Exception {
         given(queryHistory.history(any(), any(), any())).willReturn(new HistoryPage(List.of(transaction()), null));

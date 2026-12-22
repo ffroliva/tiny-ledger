@@ -4,6 +4,13 @@
 - **PostgreSQL 18, and the backing-service images brought current.** Compose, the local-kind overlay and the Testcontainers base class run `postgres:18.7-alpine3.25` (was the floating `16-alpine`), `redis:8.6.10-alpine3.23` (was `7-alpine`), keycloak 26.8.4 and the collector 0.167.0; Traefik stays at v3.7.23 by digest, because v3.8.3 measured no fewer findings and its e2e and zap jobs failed to start the proxy. The Compose data volume now mounts `/var/lib/postgresql`, because the 18 image keeps its cluster in a version-named subdirectory; a volume written by 16 must be discarded or migrated with `pg_upgrade` (`docs/docker.md`). `SpecVersionTableTest` asserts the pins are patch-pinned tags of the spec row's major. Stage 11d ceilings are re-measured for the new pins.
 ### Added
 - **A dependency management policy and a register of accepted vulnerabilities** (`docs/security/dependency-management.md`): what is tracked and by what, service levels by severity, held decisions, and exceptions with an owner and a review date. `DependencyRegisterTest` fails when a review date has passed or a row is incomplete, so an exception cannot become permanent by neglect.
+- `PUT /api/v1/accounts/{accountUid}/asset-swaps/{swapUid}`: sell one asset and buy another inside one
+  account as a single `AssetSwapped` event, with realised P&L computed by the ledger from the consumed
+  lots (spec §7, §6.5, §2.5). New rejection `/errors/lot-id-conflict`, which an inbound asset transfer
+  reusing a held lot id now also raises. A swap above the large-movement threshold notifies.
+- Canonical form version 2 (spec §2.6): hashes the stream's tenant and encodes `AssetSwapped`. New Merkle
+  proofs are built from it and state `canonicalFormVersion: 2`; version 1 is unchanged, so proofs issued
+  earlier still verify.
 - Docs scaffold (spec §14 step 0).
 - Maven skeleton, module markers, Modulith verification, CI (spec §14 step 1).
 - Ledger domain, in-memory event store, balance projection, notification module (spec §14 step 2).
@@ -206,6 +213,9 @@
   `docs/agentic-workflow.md` deliberately stays — it is the readable account of how this was built.
 
 ### Security
+- **`PUT …/asset-transfers/{transferUid}` now requires `ledger:writer` in `full` mode.** It fell through to the
+  `ledger:reader` catch-all, so a reader-only token reached the write handler (ownership was still checked in the
+  application layer). The new `asset-swaps` endpoint is matched with it.
 - **Rate limiting (§6.1) exists.** Token buckets per principal and per IP, whichever is more
   restrictive; Bucket4j over Redis in `full`, Caffeine in `standalone`; `429` with `Retry-After` and
   the catalogued problem type. The per-IP backstop runs **ahead of authentication**, so a flood of
@@ -295,6 +305,8 @@
 
 ### Fixed
 - **Renovate and Dependabot now file their updates.** Renovate's configuration carried its own schedule window (`before 6am on monday`) in addition to the workflow cron, and GitHub starts the scheduled run hours after its cron time, so the run never fell inside the window and every image update stayed under "Awaiting Schedule". The window is removed, so the workflow cron is the only schedule. Dependabot's suppression of major versions is removed, so each major arrives as its own pull request. Renovate no longer proposes PostgreSQL 19; the line is held at 18 by a recorded decision.
+- The transaction feed reported every movement but a deposit as `OUT`, so an inbound asset transfer showed the
+  wrong direction. It now reports the direction the projection stored.
 - **HSTS was being sent while five documents said it was not** (#32). The claim was asserted against
   the terminator, where the header genuinely was never configured; the *application* sent it, because
   `SecurityConfig` had no `headers` configuration and `server.forward-headers-strategy=native` makes

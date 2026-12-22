@@ -329,6 +329,92 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/EventStoreUnavailable' }
 
+  /api/v1/accounts/{accountUid}/asset-swaps/{swapUid}:
+    parameters:
+      - $ref: '#/components/parameters/AccountUid'
+      - name: swapUid
+        in: path
+        required: true
+        description: Client-generated UUID — the swap's identity and its dedup key (§6.3).
+        example: 5d1c7a02-9b3e-4c68-8f14-2a6b0e9d7c31
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [movements]
+      operationId: putAssetSwap
+      summary: Sell one asset and buy another, atomically, with realised P&L
+      description: |
+        Records one sale and one purchase inside a single account as one event, so the account holds the whole swap
+        or none of it. Idempotent by identity (§6.3).
+
+        The sale proceeds fund the purchase: cash moves by `proceeds - cost` and the swap is refused if that would
+        overdraw the account. Realised P&L is **computed by the ledger** from the lots the sale consumes
+        (`proceeds - basisConsumed`, negative for a loss); the request has no field for it, and one supplied is
+        ignored. `sold.lotId` sells from one named lot, which a tax-loss harvest needs; without it `sold.selector`
+        chooses (`HIFO` by default). `bought.cost` is the total the purchase cost, in the account currency.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetSwapRequest'
+      responses:
+        '201':
+          description: Swap recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetSwapRecord'
+        '200':
+          description: Replay of an identical swap — the original result, never re-applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetSwapRecord'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: |
+            The swap was refused by a business invariant (§6.5) — insufficient holding (including a named lot that is
+            missing or too small), insufficient funds, asset mismatch (a cash leg, or the same asset on both legs),
+            currency mismatch, or a bought lot id the account already holds.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              examples:
+                insufficientHolding:
+                  summary: Insufficient holding
+                  value:
+                    type: /errors/insufficient-holding
+                    title: Insufficient holding
+                    status: 422
+                    detail: The account asset holding is lower than the requested swap.
+                    traceId: 7c6f2e1a9b4d5c30
+                insufficientFunds:
+                  summary: Insufficient funds
+                  value:
+                    type: /errors/insufficient-funds
+                    title: Insufficient funds
+                    status: 422
+                    detail: The sale proceeds do not cover the purchase cost.
+                    traceId: 7c6f2e1a9b4d5c30
+                lotIdConflict:
+                  summary: Lot id conflict
+                  value:
+                    type: /errors/lot-id-conflict
+                    title: Lot id conflict
+                    status: 422
+                    detail: The account already holds a lot with the bought lot id.
+                    traceId: 7c6f2e1a9b4d5c30
+                currencyMismatch:
+                  $ref: '#/components/examples/CurrencyMismatch'
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/EventStoreUnavailable' }
   /api/v1/accounts/{accountUid}/balance:
     parameters:
       - $ref: '#/components/parameters/AccountUid'
@@ -827,7 +913,7 @@ components:
           example: f91e6c0e-1f3d-4b2a-9c77-0b1c2d3e4f50
         type:
           type: string
-          enum: [DEPOSIT, WITHDRAWAL, ASSET_TRANSFER]
+          enum: [DEPOSIT, WITHDRAWAL, ASSET_TRANSFER, ASSET_SWAP]
           example: DEPOSIT
         direction:
           type: string
@@ -906,7 +992,7 @@ components:
           example: 2
         type:
           type: string
-          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, MovementRejected]
+          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, AssetSwapped, MovementRejected]
           example: MoneyDeposited
         occurredAt:
           type: string
@@ -968,7 +1054,7 @@ components:
           example: 2
         type:
           type: string
-          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, MovementRejected]
+          enum: [AccountOpened, MoneyDeposited, MoneyWithdrawn, AssetTransferred, AssetSwapped, MovementRejected]
           example: MoneyDeposited
         occurredAt:
           type: string
@@ -1041,6 +1127,151 @@ components:
           format: date-time
           example: '2026-08-21T10:00:00Z'
 
+    SwapSaleLeg:
+      type: object
+      description: What is sold. Name a lot with `lotId`, or let `selector` choose (default `HIFO`).
+      required: [assetSymbol, assetClass, quantity]
+      properties:
+        assetSymbol:
+          type: string
+          minLength: 1
+          maxLength: 10
+          example: VOO
+        assetClass:
+          $ref: '#/components/schemas/AssetClassEnum'
+        quantity:
+          type: string
+          description: Fractional quantity with up to 6 decimal places.
+          example: '10.000000'
+        lotId:
+          type: string
+          description: Sell from this lot only. It must hold at least `quantity`.
+          example: lot-voo-001
+        selector:
+          $ref: '#/components/schemas/TaxLotSelectorEnum'
+    SwapPurchaseLeg:
+      type: object
+      description: What is bought, and what it cost in total in the account currency.
+      required: [assetSymbol, assetClass, quantity, cost]
+      properties:
+        assetSymbol:
+          type: string
+          minLength: 1
+          maxLength: 10
+          example: SCHX
+        assetClass:
+          $ref: '#/components/schemas/AssetClassEnum'
+        quantity:
+          type: string
+          description: Fractional quantity with up to 6 decimal places.
+          example: '20.000000'
+        cost:
+          $ref: '#/components/schemas/Money'
+        lotId:
+          type: string
+          description: Id of the lot the purchase opens. Defaults to the swap uid. Refused if already held.
+          example: lot-schx-001
+    AssetSwapRequest:
+      type: object
+      required: [sold, bought, proceeds]
+      properties:
+        sold:
+          $ref: '#/components/schemas/SwapSaleLeg'
+        bought:
+          $ref: '#/components/schemas/SwapPurchaseLeg'
+        proceeds:
+          $ref: '#/components/schemas/Money'
+        reference:
+          type: string
+          maxLength: 140
+          example: tax-loss harvest VOO to SCHX
+    SwapSoldView:
+      type: object
+      required: [assetSymbol, assetClass, quantity, consumedLots]
+      properties:
+        assetSymbol:
+          type: string
+          example: VOO
+        assetClass:
+          $ref: '#/components/schemas/AssetClassEnum'
+        quantity:
+          type: string
+          example: '10.000000'
+        consumedLots:
+          type: array
+          description: The lots the sale consumed, each with the basis taken from it.
+          items:
+            $ref: '#/components/schemas/TaxLotDto'
+    SwapBoughtView:
+      type: object
+      required: [assetSymbol, assetClass, quantity, acquiredLot]
+      properties:
+        assetSymbol:
+          type: string
+          example: SCHX
+        assetClass:
+          $ref: '#/components/schemas/AssetClassEnum'
+        quantity:
+          type: string
+          example: '20.000000'
+        acquiredLot:
+          $ref: '#/components/schemas/TaxLotDto'
+    AssetSwapRecord:
+      type: object
+      description: |
+        What the ledger recorded. `basisConsumed` is the total basis of the consumed lots and `realisedPnl` is
+        `proceeds - basisConsumed`, computed by the ledger and negative for a loss.
+      required:
+        - swapUid
+        - accountUid
+        - type
+        - sold
+        - bought
+        - proceeds
+        - basisConsumed
+        - realisedPnl
+        - purchaseCost
+        - balanceAfter
+        - status
+        - transactionTime
+      properties:
+        swapUid:
+          type: string
+          format: uuid
+          example: 5d1c7a02-9b3e-4c68-8f14-2a6b0e9d7c31
+        accountUid:
+          type: string
+          format: uuid
+          example: f91e6c0e-1f3d-4b2a-9c77-0b1c2d3e4f50
+        type:
+          type: string
+          enum: [ASSET_SWAP]
+          example: ASSET_SWAP
+        sold:
+          $ref: '#/components/schemas/SwapSoldView'
+        bought:
+          $ref: '#/components/schemas/SwapBoughtView'
+        proceeds:
+          $ref: '#/components/schemas/Money'
+        basisConsumed:
+          $ref: '#/components/schemas/Money'
+        realisedPnl:
+          $ref: '#/components/schemas/Money'
+        purchaseCost:
+          $ref: '#/components/schemas/Money'
+        balanceAfter:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+          enum: [SETTLED]
+          example: SETTLED
+        transactionTime:
+          type: string
+          format: date-time
+          example: '2026-12-21T12:00:00Z'
+        reference:
+          type: string
+          example: tax-loss harvest VOO to SCHX
     AssetTransferRequest:
       type: object
       required: [direction, assetSymbol, assetClass, quantity]

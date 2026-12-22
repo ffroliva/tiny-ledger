@@ -3,6 +3,8 @@ package com.ffroliva.tinyledger.ledger.application.usecase;
 import com.ffroliva.tinyledger.ledger.application.error.*;
 import com.ffroliva.tinyledger.ledger.application.port.in.*;
 import com.ffroliva.tinyledger.ledger.application.port.out.*;
+import com.ffroliva.tinyledger.ledger.application.support.AccountLoader;
+import com.ffroliva.tinyledger.ledger.application.support.SwapRecorder;
 import com.ffroliva.tinyledger.ledger.domain.*;
 import com.ffroliva.tinyledger.shared.AccountId;
 import java.util.List;
@@ -13,7 +15,8 @@ public class RecordMovementService implements RecordMovementUseCase {
     private final EventStorePort store;
     private final EventPublisherPort publisher;
     private final ClockPort clock;
-    private final TenantResolverPort tenantResolver;
+    private final AccountLoader accounts;
+    private final SwapRecorder swaps;
 
     /**
      * No {@code IdGeneratorPort}, deliberately. It used to take one and never call it, which read as
@@ -26,7 +29,13 @@ public class RecordMovementService implements RecordMovementUseCase {
         this.store = store;
         this.publisher = publisher;
         this.clock = clock;
-        this.tenantResolver = tenantResolver;
+        this.accounts = new AccountLoader(store, tenantResolver);
+        this.swaps = new SwapRecorder(store, publisher, clock, accounts);
+    }
+
+    @Override
+    public SwapResult swap(AssetSwap cmd) {
+        return swaps.record(cmd);
     }
 
     @Override
@@ -81,20 +90,7 @@ public class RecordMovementService implements RecordMovementUseCase {
             com.ffroliva.tinyledger.shared.Money amount,
             String reference,
             Quantity quantity) {
-        List<LedgerEvent> history = store.read(accountId); // ①
-        if (history.isEmpty()) throw new AccountNotFoundException(accountId);
-        Account account = Account.rehydrate(history); // ②
-        // Tenant first, and independently — the same term, in the same position, as the strong read
-        // (StrongBalanceService): evaluated before ownership so the admin disjunct below widens the
-        // ownership term only, never the tenant boundary. A null tenant (a stream opened before
-        // tenancy) fails closed rather than matching everyone.
-        if (!tenantResolver.currentTenant().equals(account.tenantId())) {
-            throw new TenantIsolationException(accountId);
-        }
-        // §6.4 D1: the role check already ran in the filter chain (SecurityConfig, ledger:writer).
-        // This is the ownership term alone — ledger:admin widens it, and only it. The role term is
-        // untouched: an admin without ledger:writer never reaches this line at all (N15, Task 5).
-        if (!account.owner().equals(caller) && !callerIsAdmin) throw new OwnershipException(caller, accountId); // ③
+        Account account = accounts.authorised(caller, callerIsAdmin, accountId); // ①②③
         Optional<MovementEvent> existing = store.findByMovementUid(movementUid); // ④ (after authz)
         if (existing.isPresent()) return replayOf(existing.get(), accountId, type, amount, reference, quantity);
         List<MovementEvent> events = action.apply(account); // ⑤
@@ -133,9 +129,12 @@ public class RecordMovementService implements RecordMovementUseCase {
                                 || a.quantity().equals(quantity)
                                 || a.quantity().negated().equals(quantity))
                         && java.util.Objects.equals(a.reference(), reference);
+            // A swap is recorded only through its own endpoint, so a deposit, withdrawal or transfer that
+            // arrives under a swap's uid is a different request reusing the key.
+            case AssetSwapped _ -> false;
             case MovementRejected r -> r.accountId().equals(requested) && r.type() == type;
         };
-        // No AccountOpened arm to write: MovementEvent is sealed over exactly the four events that
+        // No AccountOpened arm to write: MovementEvent is sealed over exactly the five events that
         // carry a movementUid, so the compiler knows this switch is total. The uid comes straight off
         // the interface — the four-arm helper that threw for a case it could not receive is gone.
         if (!samePayload) throw new IdempotencyConflictException(event.movementUid());
@@ -179,6 +178,8 @@ public class RecordMovementService implements RecordMovementUseCase {
                         null,
                         a.quantity(),
                         a.taxLots());
+            case AssetSwapped s ->
+                throw new IllegalStateException("swap " + s.movementUid() + " does not come from this use case");
             case MovementRejected r ->
                 new MovementResult(
                         r.accountId(),
