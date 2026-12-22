@@ -42,18 +42,18 @@ public abstract class AbstractIntegrationTest {
     public static final String ANY_UID = "11111111-1111-4111-8111-111111111111";
 
     public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
-                    DockerImageName.parse("postgres:16-alpine"))
+                    DockerImageName.parse("postgres:18.7-alpine3.25"))
             .withDatabaseName("tiny_ledger")
             .withUsername("ledger")
             .withPassword("ledger");
 
-    public static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:7-alpine"));
+    public static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:8.6.10-alpine3.23"));
 
     public static final ConfluentKafkaContainer KAFKA =
             new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:8.4.1"));
 
     public static final GenericContainer<?> KEYCLOAK = new GenericContainer<>(
-                    DockerImageName.parse("quay.io/keycloak/keycloak:26.8.1"))
+                    DockerImageName.parse("quay.io/keycloak/keycloak:26.8.4"))
             .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
             .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
             .withCopyFileToContainer(

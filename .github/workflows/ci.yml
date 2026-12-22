@@ -252,11 +252,11 @@ jobs:
           ceiling() {
             case "$1" in
               confluentinc/cp-kafka:8.4.1)                  echo  23 ;;  # bumped from 8.4.0 (48 fixable on 8.4.0 on 2026-12-21); measured 23 on 8.4.1, the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags
-              quay.io/keycloak/keycloak:26.8.1)             echo  12 ;;  # re-pinned: measured 12 on 26.8.1, up from 1 — CVEs published upstream against the same tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21)
-              postgres:16-alpine)                           echo  33 ;;  # re-pinned: measured 33, up from 26 — CVEs published upstream against the floating tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21)
-              redis:7-alpine)                               echo  13 ;;  # re-pinned: measured 13, up from 0 — CVEs published upstream against the floating tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21). Largest regression: take 8-alpine or a patched 7.x when one is measured clean.
-              otel/opentelemetry-collector-contrib:0.164.0) echo   9 ;;  # re-pinned: measured 9 on 0.164.0, up from 1 — CVEs published upstream against the same tag; the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags (2026-12-21)
-              traefik:v3.7.23@sha256:b6dce0b5902ca369f049d44a97f4932856472682764e2572f760694a9e61c968) echo 3 ;;  # bumped from v3.7.17 (19 fixable on v3.7.17 on 2026-12-21); measured 3 on v3.7.23, the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags
+              quay.io/keycloak/keycloak:26.8.4)             echo   0 ;;  # measured 0 by the Stage 11d run on PR #143: clean
+              postgres:18.7-alpine3.25)                     echo  33 ;;  # measured 33 by the Stage 11d run on PR #143: 3 busybox (fix in 1.38.0-r12) and 30 in the image's gosu, built with Go 1.24.6; EX-001
+              redis:8.6.10-alpine3.23)                      echo   9 ;;  # measured 9 by the Stage 11d run on PR #143: 3 busybox packages (fix in 1.37.0-r31) in the Alpine base; EX-002
+              otel/opentelemetry-collector-contrib:0.167.0) echo   0 ;;  # measured 0 by the Stage 11d run on PR #143: clean
+              traefik:v3.7.23@sha256:b6dce0b5902ca369f049d44a97f4932856472682764e2572f760694a9e61c968) echo   3 ;;  # measured 3 on v3.7.23 (Alpine busybox, EX-003); v3.8.3 measured the same 3 but its e2e and zap jobs failed to start the proxy (host port 443 reported in use), so v3.8.x is held until that is diagnosed
               *)                                            echo  -1 ;;
             esac
           }
