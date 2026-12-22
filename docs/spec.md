@@ -1,7 +1,7 @@
 # Tiny Ledger — Technical Specification
 
 **Author:** Flávio Oliva
-**Version:** 3.59
+**Version:** 3.60
 **Status:** Contract for implementation
 **Supersedes:** Event-Sourced Banking Ledger PoC V2
 
@@ -48,7 +48,7 @@ Versions live in `pom.xml` — the Spring Boot parent for everything it manages,
 | Component | Version | Note |
 |---|---|---|
 | Java | **25** (LTS, Corretto) | Records, sealed interfaces, pattern matching and virtual threads are all load-bearing below |
-| Spring Boot | **4.1.2** (Spring Framework 7.0) | `ProblemDetail`, Modulith integration and `@ServiceConnection` come free |
+| Spring Boot | **4.2.1** (Spring Framework 7.1) | `ProblemDetail`, Modulith integration and `@ServiceConnection` come free |
 | Spring Modulith | Boot-4 line | Module verification, event publication registry, programmatic event externalisation (§4.3) |
 | PostgreSQL | **18** | Event store + projections. A patch-pinned `postgres:18.x-alpine…` tag in **both** `docker/docker-compose.yml` and `AbstractIntegrationTest`, so Compose and the ITs exercise one version. (This row read **16** from 2026-08-08, when nothing ran 18; it returns to **18** with the images that run it. The data directory moves with it: the Compose volume mounts `/var/lib/postgresql`, see `docs/docker.md`) |
 | Hibernate | **7.4** | Outbound persistence adapter only — managed by the Boot parent, not pinned here |
@@ -2561,3 +2561,4 @@ availability questions, and it should not be smuggled in alongside a port method
 | 3.59 | 2026-12-21 | **Same-account asset swap (§7, §6.5, §2.5).** `PUT …/asset-swaps/{swapUid}` records one sale and one purchase as a single `AssetSwapped` event, so the account holds the whole swap or none of it. The sale consumes lots by the stated lot or by selector; the ledger computes `realisedPnl = proceeds − basisConsumed` and the request has no field for it. Cash moves by `proceeds − cost` and a swap that would overdraw is refused. New rejection `lot-id-conflict`, also raised by an inbound `asset-transfers` request that reuses a held lot id, and by a swap that would sell from a lot id a pre-existing history holds twice. A swap above the large-movement threshold on either leg notifies. The transaction feed reports the direction the projection stored, so a swap that nets cash in, and an inbound asset transfer, no longer show `OUT`; the auditor `type` enums list `AssetSwapped`. **Canonical form version 2 (§2.6)** hashes the stream's tenant and encodes `AssetSwapped`; new Merkle proofs use it and state `canonicalFormVersion: 2`, and version 1 stays frozen so earlier proofs still verify. The endpoint and the existing `asset-transfers` endpoint now require `ledger:writer` in `full` mode; before, `asset-transfers` fell through to the `ledger:reader` catch-all. |
 | 3.58 | 2026-11-03 | **`/errors/asset-mismatch` is now raised (§6.5, §2.5).** The catalogue row existed since 3.55 but nothing produced it, and `assetClass: CURRENCY` on `PUT …/asset-transfers/{transferUid}` was accepted as a tax lot — cash the balance never saw. It is now a recorded rejection, so it replays as the same 422. |
 | 3.59 | 2026-12-21 | **PostgreSQL is 18 again (§1.5), and the backing-service images are brought current.** The row read 16 because nothing ran 18; Compose, the local-kind overlay and the Testcontainers base class now run a patch-pinned 18 together, redis moves to 8, and keycloak, the collector and Traefik to their current releases. The Compose data volume mounts `/var/lib/postgresql` because the 18 image keeps its cluster in a version-named subdirectory. `SpecVersionTableTest` now asserts the pins are patch-pinned tags of the row's major. The decision, the held production engines and the register of accepted vulnerabilities are in `docs/security/dependency-management.md`. |
+| 3.60 | 2026-12-22 | **Spring Boot 4.2.1 (§1.5).** The parent moves from 4.1.2 to 4.2.1, which manages Spring Framework 7.1 (it was 7.0 on 4.1.2) and Spring Security 7.2. `SpecVersionTableTest` held the row to the parent, which is how the mismatch surfaced. The upgrade passed the unit, integration, e2e, ZAP and kind jobs without a source change. |
