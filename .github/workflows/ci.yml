@@ -252,11 +252,11 @@ jobs:
           ceiling() {
             case "$1" in
               confluentinc/cp-kafka:8.4.1)                  echo  23 ;;  # bumped from 8.4.0 (48 fixable on 8.4.0 on 2026-12-21); measured 23 on 8.4.1, the Stage 11d run on PR #137 (CI 50811432042), reproduced locally with the same Trivy flags
-              quay.io/keycloak/keycloak:26.8.4)             echo   0 ;;  # PROVISIONAL 0: bumped from 26.8.1 (12 fixable); the number is the one the Stage 11d run on this PR measures
-              postgres:18.7-alpine3.25)                     echo   0 ;;  # PROVISIONAL 0: moved from the floating 16-alpine (33 fixable) to a patch-pinned 18; the number is the one the Stage 11d run on this PR measures
-              redis:8.6.10-alpine3.23)                      echo   0 ;;  # PROVISIONAL 0: moved from the floating 7-alpine (13 fixable) to a patch-pinned 8; the number is the one the Stage 11d run on this PR measures
-              otel/opentelemetry-collector-contrib:0.167.0) echo   0 ;;  # PROVISIONAL 0: bumped from 0.164.0 (9 fixable); the number is the one the Stage 11d run on this PR measures
-              traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09) echo 0 ;;  # PROVISIONAL 0: bumped from v3.7.23 (3 fixable); the number is the one the Stage 11d run on this PR measures
+              quay.io/keycloak/keycloak:26.8.4)             echo   0 ;;  # measured 0 by the Stage 11d run on PR #143: clean
+              postgres:18.7-alpine3.25)                     echo  33 ;;  # measured 33 by the Stage 11d run on PR #143: 3 busybox (fix in 1.38.0-r12) and 30 in the image's gosu, built with Go 1.24.6; EX-001
+              redis:8.6.10-alpine3.23)                      echo   9 ;;  # measured 9 by the Stage 11d run on PR #143: 3 busybox packages (fix in 1.37.0-r31) in the Alpine base; EX-002
+              otel/opentelemetry-collector-contrib:0.167.0) echo   0 ;;  # measured 0 by the Stage 11d run on PR #143: clean
+              traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09) echo   3 ;;  # measured 3 by the Stage 11d run on PR #143: 3 busybox packages (fix in 1.38.0-r12) in the Alpine base; EX-003
               *)                                            echo  -1 ;;
             esac
           }
