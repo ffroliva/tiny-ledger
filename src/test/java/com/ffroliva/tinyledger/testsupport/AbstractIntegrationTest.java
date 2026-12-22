@@ -47,7 +47,7 @@ public abstract class AbstractIntegrationTest {
             .withUsername("ledger")
             .withPassword("ledger");
 
-    public static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:8.6.10-alpine3.23"));
+    public static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:8.12.2-alpine3.23"));
 
     public static final ConfluentKafkaContainer KAFKA =
             new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:8.4.1"));
