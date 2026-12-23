@@ -17,7 +17,7 @@
     <spring-modulith.version>2.2.0</spring-modulith.version>
     <testcontainers.version>1.21.4</testcontainers.version>
     <archunit.version>1.5.1</archunit.version>
-    <cucumber.version>7.34.9</cucumber.version>
+    <cucumber.version>8.1.0</cucumber.version>
     <openapi-generator.version>7.28.0</openapi-generator.version>
     <!-- AGENTS.md trap 4: surefire's failIfNoSpecifiedTests defaults to FALSE, so `-Dtest=Typo`
          matches nothing and the build exits 0 - a red step can "pass" having executed nothing, which
