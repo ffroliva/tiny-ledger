@@ -12,6 +12,12 @@ bg="$(dirname "$0")/bg.sh"
 
 case "${1:-}" in
   start)
+    # Overlap the builder and run-image pulls with the compile. Never joined: the build pulls whatever
+    # is still missing. The digests are pom.xml's.
+    images=$(sed -nE 's/^ *<(builder|runImage)>([^<]+)<.*/\2/p' pom.xml)
+    [ "$(wc -w <<<"$images")" -eq 2 ] || { echo "::error::expected a builder and a run image in pom.xml, found: $images"; exit 1; }
+    # shellcheck disable=SC2086
+    "$bg" start pull-buildpack bash -c 'for i; do docker pull -q "$i" & done; wait' pull $images
     # Full plugin coordinates, not the `spring-boot:` prefix: resolving the prefix downloads group
     # metadata from Maven Central, and when that fetch flakes the build dies with "No plugin found for
     # prefix 'spring-boot'" (seen on CI, 2026-12-22). The version comes from the Boot parent.

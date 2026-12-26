@@ -590,11 +590,11 @@ jobs:
 
       - name: Start the full stack behind Traefik
         run: |
-          docker compose -f docker/docker-compose.yml pull -q postgres redis kafka keycloak traefik
-          # Overlaps the stack's start, not its pulls, which it would slow down. Same tag as both ZAP
-          # steps below; they pull it themselves if this has not finished.
-          scripts/ci/bg.sh start pull-zap docker pull -q ghcr.io/zaproxy/zaproxy:2.17.0
           docker compose -f docker/docker-compose.yml up -d --wait
+          # Overlaps the rest of the image build. Any earlier and it slows Keycloak's start by more than it
+          # saves: 62 s against 36 s in `e2e` (run 52011064119). Same tag as both ZAP steps below; they
+          # pull it themselves if this has not finished.
+          scripts/ci/bg.sh start pull-zap docker pull -q ghcr.io/zaproxy/zaproxy:2.17.0
           scripts/ci/build-image-bg.sh wait
           docker compose -f docker/docker-compose.yml --profile app up -d app traefik
 

@@ -65,8 +65,9 @@ class PipelineSpeedTest {
         assertThat(jobs.get("integration")).containsSubsequence("start pull-images", "mvnw -q verify -Pit");
         assertThat(jobs.get("zap"))
                 .containsSubsequence(
-                        "start pull-zap",
                         "up -d --wait",
+                        "start pull-zap",
+                        "build-image-bg.sh wait",
                         "bg.sh start zap-api",
                         "zaproxy/action-baseline@",
                         "bg.sh wait zap-api");
