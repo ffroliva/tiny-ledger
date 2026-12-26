@@ -25,7 +25,7 @@ class PipelineSpeedTest {
             List.of("gate", "unit", "integration", "security", "cli", "e2e", "sonar", "zap");
 
     private static final Pattern JOB = Pattern.compile("(?m)^ {2}([a-z0-9-]+):\\s*$");
-    private static final Pattern NEEDS = Pattern.compile("(?m)^ {4}needs:\\s*(.+?)\\s*(#.*)?$");
+    private static final Pattern NEEDS = Pattern.compile("(?m)^ {4}needs:([^#\n]+)");
 
     private static final Path INTEGRATION_BASE =
             Path.of("src/test/java/com/ffroliva/tinyledger/testsupport/AbstractIntegrationTest.java");
@@ -42,7 +42,7 @@ class PipelineSpeedTest {
         Map<String, String> edges = new LinkedHashMap<>();
         jobs.forEach((name, body) -> {
             Matcher needs = NEEDS.matcher(body);
-            if (needs.find()) edges.put(name, needs.group(1));
+            if (needs.find()) edges.put(name, needs.group(1).strip());
         });
 
         // `load` runs on workflow_dispatch only.

@@ -691,8 +691,9 @@ jobs:
         # Its own directory, so the two scans never write into the same mount.
         run: |
           set -euo pipefail
-          mkdir zap-api && chmod a+w zap-api
+          mkdir zap-api
           cp docs/api/openapi.yaml .zap/api-rules.tsv zap-api/
+          sudo chown 1000 zap-api   # the image's `zap` user, which writes the reports
           scripts/ci/bg.sh start zap-api docker run --rm --network=host -v "$PWD/zap-api:/zap/wrk/:rw" \
             ghcr.io/zaproxy/zaproxy:2.17.0 \
             zap-api-scan.py -t /zap/wrk/openapi.yaml -f openapi -S \
