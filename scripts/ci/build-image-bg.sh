@@ -22,7 +22,7 @@ case "${1:-}" in
     # metadata from Maven Central, and when that fetch flakes the build dies with "No plugin found for
     # prefix 'spring-boot'" (seen on CI, 2026-12-22). The version comes from the Boot parent.
     # `maven.test.skip`, not `skipTests`: the latter still compiles the tests, which the image never holds.
-    exec "$bg" start build-image ./mvnw -q org.springframework.boot:spring-boot-maven-plugin:build-image -Dmaven.test.skip=true
+    exec "$bg" start build-image bash -o pipefail -c './mvnw -B -ntp org.springframework.boot:spring-boot-maven-plugin:build-image -Dmaven.test.skip=true 2>&1 | while IFS= read -r l; do printf "%(%T)T %s\n" -1 "$l"; done'
     ;;
   wait)
     exec "$bg" wait build-image
