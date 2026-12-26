@@ -153,7 +153,10 @@ jobs:
       # Overlaps the pulls with the compile. The tags come from the Compose file, which matches
       # AbstractIntegrationTest's. Never joined: Testcontainers pulls whatever is still missing.
       - name: "Pull the backing-service images in the background"
-        run: scripts/ci/bg.sh start pull-images docker compose -f docker/docker-compose.yml pull -q postgres redis kafka keycloak
+        run: |
+          scripts/ci/bg.sh start pull-images docker compose -f docker/docker-compose.yml pull -q postgres redis kafka keycloak
+          # OtlpExportIT pins its own collector.
+          scripts/ci/bg.sh start pull-collector docker pull -q "$(grep -rhoE 'otel/opentelemetry-collector-contrib:[0-9.]+' src/test/java | sort -u)"
       # THE ONLY JOB THAT SAVES THE MAVEN CACHE; every other one is `cache-read-only`. A cache key is
       # written once, by whichever job finishes first, and that was `gate`: 18 MB of formatter. Every
       # job then downloaded the other ~200 MB from Maven Central on every run, slowly, and died when
@@ -168,7 +171,8 @@ jobs:
         # Stage 12 (publish) is genuinely unbuilt. Stage 11 (security) is the `security` job.
         # Stage 11 (security): the `security` job below runs gitleaks and now Trivy against the built
         # image (issue #11). `detect-secrets` is deliberately not wired — see that job's summary step.
-        run: ./mvnw -q verify -Pit
+        # The formatter is checked by `gate`, and by `unit`; a third time here only delays `sonar`.
+        run: ./mvnw -q verify -Pit -Dspotless.check.skip=true
 
       - name: "Integration test count — a green build that ran nothing is not green"
         # `-Pit` adds failsafe (pom.xml profile `it`), so the IT counts are in failsafe-reports.
@@ -1107,15 +1111,17 @@ jobs:
           kubectl kustomize deploy/k8s/overlays/azure-aks > /dev/null
           echo "### Kustomize: base + 3 overlays verified" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: "Stage 14c — Create Kind Cluster"
+      - name: "Stage 14c — Install kind"
         uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
         with:
           version: v0.27.0
-          cluster_name: kind
-          config: scripts/k8s/kind-config.yaml
-          # Not a shorter wait for the same thing: every rollout below blocks until it is ready, and
-          # nothing schedules before its node is. Waiting here as well only delayed the image load.
-          wait: 0s
+          # The action would delete the cluster again at the end, on a runner that is thrown away.
+          install_only: true
+
+      # No `--wait`: every rollout below blocks until it is ready, and nothing schedules before its node
+      # is. Waiting here as well only delayed the image load.
+      - name: "Stage 14c — Create Kind Cluster"
+        run: kind create cluster --name kind --config scripts/k8s/kind-config.yaml
 
       # Everything but the application, whose image is still being built and loaded: the backing services
       # pull and start during that time. The full overlay is applied after the load.
@@ -1129,7 +1135,8 @@ jobs:
         run: scripts/ci/build-image-bg.sh wait
 
       - name: "Stage 14c — Load Image into Kind"
-        run: kind load docker-image tiny-ledger:local --name kind
+        # The workers only: the control plane is tainted, so no application pod is ever placed on it.
+        run: kind load docker-image tiny-ledger:local --name kind --nodes kind-worker,kind-worker2
 
       - name: "Stage 14c — Deploy local-kind overlay"
         run: |

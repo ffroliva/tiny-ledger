@@ -27,5 +27,5 @@ while :; do
     done
     [ "$pending" -eq 1 ] || { echo "succeeded: $*"; exit 0; }
   fi
-  sleep 5
+  sleep 3
 done
