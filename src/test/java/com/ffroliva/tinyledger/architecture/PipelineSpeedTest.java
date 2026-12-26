@@ -65,14 +65,30 @@ class PipelineSpeedTest {
         assertThat(jobs.get("integration")).containsSubsequence("start pull-images", "mvnw -q verify -Pit");
         assertThat(jobs.get("zap"))
                 .containsSubsequence(
+                        "start fetch-image",
                         "up -d --wait",
                         "start pull-zap",
-                        "build-image-bg.sh wait",
-                        "bg.sh start zap-api",
-                        "zaproxy/action-baseline@",
-                        "bg.sh wait zap-api");
+                        "wait fetch-image",
+                        "zaproxy/action-baseline@");
         assertThat(jobs.get("k8s-kind"))
-                .containsSubsequence("build-image-bg.sh start", "helm/kind-action@", "kubectl apply -f -", "kind load");
+                .containsSubsequence("start fetch-image", "helm/kind-action@", "kubectl apply -f -", "kind load");
+    }
+
+    /** Built once: every job that scans or runs the image takes over the same one, and fails without it. */
+    @Test
+    void onlyTheImageJobBuildsTheContainerImage() {
+        assertThat(jobsContaining("build-image.sh")).containsExactly("image");
+        assertThat(jobsContaining(":build-image")).isEmpty();
+        assertThat(jobsContaining("bg.sh start fetch-image"))
+                .containsExactlyInAnyOrder("security", "e2e", "zap", "zap-api", "k8s-kind")
+                .isEqualTo(jobsContaining("bg.sh wait fetch-image"));
+    }
+
+    /** `zap-api` is not a required check, so the required one has to fail with it. */
+    @Test
+    void theApiScanStillGatesTheMergeThroughZap() {
+        assertThat(jobs.get("zap")).containsSubsequence("zaproxy/action-baseline@", "wait-for-jobs.sh zap-api");
+        assertThat(jobs.get("zap-api")).contains("zap-api-scan.py -t").contains("exit \"$status\"");
     }
 
     /** A cache key is written once. A job that resolves little must not be the one that writes it. */
@@ -112,6 +128,13 @@ class PipelineSpeedTest {
         assertThat(base)
                 .contains("Startables.deepStart(POSTGRES, REDIS, KAFKA, KEYCLOAK).join()")
                 .doesNotContain(".start();");
+    }
+
+    private List<String> jobsContaining(String text) {
+        return jobs.entrySet().stream()
+                .filter(job -> job.getValue().contains(text))
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     private static Map<String, String> jobs() {

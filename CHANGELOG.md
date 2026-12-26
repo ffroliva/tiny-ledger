@@ -2,8 +2,12 @@
 ## [Unreleased]
 ### Changed
 - **CI jobs overlap instead of queueing.** No job waits for `gate`, the integration containers start
-  together, image pulls overlap the build, and `sonar` analyses the classes `unit` compiled. No test,
-  scan or threshold changed. `PipelineSpeedTest` holds each property (ADR 0003 §3).
+  together, image pulls overlap the build, and `sonar` analyses the classes `unit` compiled. The new
+  `image` job builds the container image once for every job that scans or runs it, and the ZAP API scan
+  has a job of its own that the required `zap` check waits for. No test or scan was removed.
+  `PipelineSpeedTest` holds each property (ADR 0003 §3).
+- **The `cp-kafka:8.4.1` advisory ceiling is 29** (was 28): CVE-2026-150246 in the RHEL base layer; no
+  newer image exists (EX-004).
 - **Compose publishes Traefik on `127.0.0.1` only**, and the kind cluster its ingress ports likewise.
   The fixture realm's admin console is no longer reachable from the network, and the stack starts on a
   hosted runner that already holds `127.0.0.2:443`.

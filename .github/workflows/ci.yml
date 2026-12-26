@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: true
 
 # The default `GITHUB_TOKEN` carries whatever scopes the repository grants, and this file calls five
-# third-party actions across eleven jobs, two of which hold `SONAR_TOKEN` and `NVD_API_KEY`. Every one
+# third-party actions across thirteen jobs, two of which hold `SONAR_TOKEN` and `NVD_API_KEY`. Every one
 # of them ran on those default scopes until this block existed. `depcheck.yml` has had it since it was
 # written; this file had not, which is the drift `WorkflowGovernanceTest` now fences.
 #
@@ -196,9 +196,30 @@ jobs:
       - name: "resolve-drift placeholder"
         run: echo "python CLI drift job lands in Plan 4 (spec §12.1)"
 
-  security:
-    timeout-minutes: 30   # measured 2m; builds the image and pulls Trivy's vulnerability DB
+  # The application image, built once and handed to every job that scans or runs it. Five builds of the
+  # same commit cost 61 s on an idle runner and 84 s beside a starting Keycloak (run 52012693277), and what
+  # Trivy scanned was not the image ZAP or kind ran. A job artifact, not a release: no registry, no
+  # credential, one day of retention. NOT a required check, and it does not have to be: every consumer
+  # runs scripts/ci/fetch-image.sh, which fails when this job did not succeed.
+  image:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: corretto, java-version: '25', cache: maven, cache-dependency-path: pom.xml, cache-read-only: true }
+      - name: "Build the container image"
+        run: scripts/ci/build-image.sh image.tar.zst
+      - name: "Publish the container image to this run"
+        uses: actions/upload-artifact@v7
+        with: { name: image, path: image.tar.zst, compression-level: 0, retention-days: 1, overwrite: true, if-no-files-found: error }
+
+  security:
+    timeout-minutes: 30   # measured 2m; pulls the Compose images and Trivy's vulnerability DB
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # fetch-image.sh reads this run's jobs and artifacts
     steps:
       - uses: actions/checkout@v7
       - name: "Stage 11 (partial) — secret scan (gitleaks)"
@@ -246,18 +267,13 @@ jobs:
       # already shipped that twice (the deleted stage 6, and the Sonar job before
       # -Dsonar.qualitygate.wait=true). Adding a third was the thing to avoid.
       #
-      # It cannot go in `unit`: that job runs on a runner with no Docker on purpose (ADR 0003), and
-      # build-image drives a Docker daemon build. gitleaks stays above this so the fast secret check
+      # The `image` job only builds. The scan and its verdict stay in this required check, and so does
+      # the failure when there is no image to scan. gitleaks stays above this so the fast secret check
       # still reports first.
-      - uses: actions/setup-java@v6
-        with: { distribution: corretto, java-version: '25', cache: maven, cache-dependency-path: pom.xml, cache-read-only: true }
-
-      - name: "Stage 11 — start the image build, so there is something to scan"
-        # The honest excuse this replaces read "no image exists to scan". It was true when written
-        # and is false now. Note this does NOT publish: no registry, no credential, no
-        # packages:write — publishing is stage 12 and stays a separate decision, so a fork's build
-        # still passes.
-        run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
+      - name: "Fetch the container image in the background"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/bg.sh start fetch-image scripts/ci/fetch-image.sh
 
       - name: "Stage 11d — Trivy over the Compose images"
         if: always()
@@ -329,8 +345,8 @@ jobs:
           echo "A ceiling pins drift; it does not reduce risk. \`ignore-unfixed: true\`, as above — a finding with no available fix is not counted here." >> "$GITHUB_STEP_SUMMARY"
           exit "$fail"
 
-      - name: "Stage 11 — wait for the image build"
-        run: scripts/ci/build-image-bg.sh wait
+      - name: "Stage 11 — wait for the container image"
+        run: scripts/ci/bg.sh wait fetch-image
 
       - name: "Stage 11 — Trivy image scan"
         # Pinned to the commit rather than the tag: this job holds the token, and a tag is repointable
@@ -449,6 +465,9 @@ jobs:
   e2e:
     timeout-minutes: 30   # measured 3m; two legs (image and jar) over the same four-container stack
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # fetch-image.sh reads this run's jobs and artifacts
     steps:
       - uses: actions/checkout@v7
 
@@ -464,24 +483,24 @@ jobs:
         with:
           enable-cache: true
 
+      - name: "Fetch the container image in the background"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/bg.sh start fetch-image scripts/ci/fetch-image.sh
+
       # --wait blocks on the healthchecks. Without it compose returns as soon as the
       # containers exist and the app races Keycloak's realm import.
-      - name: Start the image build
-        run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
-
       - name: Start the full stack (Postgres, Redis, Kafka, Keycloak)
         run: docker compose -f docker/docker-compose.yml up -d --wait
 
-      # Issue #11: the artefact under test is the IMAGE, so this job builds the image rather than
-      # the jar. `scripts/e2e/run-e2e.sh` defaults to E2E_MODE=image and brings the `app` compose
-      # profile up; E2E_MODE=jar still runs the host jar and is exercised locally.
-      #
-      # The `image` job below builds the image too, and that duplication is deliberate. The
-      # alternative is `docker save` into an artifact, and this image is ~800 MB — uploading and
-      # re-downloading it would cost far more than the ~90 s the buildpack takes, and would add a
-      # cross-job dependency for no correctness gain. Each job builds what it needs.
+      # The jar for stage 9b, built while the image is still on its way.
+      - name: Build the runnable jar
+        run: ./mvnw -q -DskipTests package
+
+      # Issue #11: the artefact under test is the IMAGE. `scripts/e2e/run-e2e.sh` defaults to
+      # E2E_MODE=image and brings the `app` compose profile up; E2E_MODE=jar runs the host jar.
       - name: Wait for the container image
-        run: scripts/ci/build-image-bg.sh wait
+        run: scripts/ci/bg.sh wait fetch-image
 
       - name: Sync the CLI environment
         working-directory: ledger-cli
@@ -529,9 +548,6 @@ jobs:
       # It runs second and reuses the same backing services. The jar binds host 8080 — free now
       # that the app container has stopped publishing it, which is the collision the backlog
       # warned could otherwise make e2e pass against a stray host JVM.
-      - name: Build the runnable jar
-        run: ./mvnw -q -DskipTests package
-
       - name: Stage 9b — e2e scenarios (jar on the host, plaintext)
         env:
           LEDGER_ACCOUNTS_MAX_PER_OWNER: "-1"   # same reason as stage 9 above
@@ -574,19 +590,16 @@ jobs:
   zap:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read   # fetch-image.sh and wait-for-jobs.sh read this run's jobs and artifacts
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v6
-        with:
-          distribution: corretto
-          java-version: 25
-          cache: maven
-          cache-dependency-path: pom.xml
-          cache-read-only: true
-
-      - name: Start the image build
-        run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
+      - name: "Fetch the container image in the background"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/bg.sh start fetch-image scripts/ci/fetch-image.sh
 
       # NO CERTIFICATE SECRET — a throwaway CA, generated here, in this run.
       - name: Generate the dev CA
@@ -595,11 +608,108 @@ jobs:
       - name: Start the full stack behind Traefik
         run: |
           docker compose -f docker/docker-compose.yml up -d --wait
-          # Overlaps the rest of the image build. Any earlier and it slows Keycloak's start by more than it
-          # saves: 62 s against 36 s in `e2e` (run 52011064119). Same tag as both ZAP steps below; they
-          # pull it themselves if this has not finished.
+          # Not earlier: it slows Keycloak's start by more than it saves, 62 s against 36 s (run
+          # 52011064119). Same tag as the scan below, which pulls it itself if this has not finished.
           scripts/ci/bg.sh start pull-zap docker pull -q ghcr.io/zaproxy/zaproxy:2.17.0
-          scripts/ci/build-image-bg.sh wait
+          scripts/ci/bg.sh wait fetch-image
+          docker compose -f docker/docker-compose.yml --profile app up -d app traefik
+
+      # curl, not scripts/e2e/https-check.py, and only because this step can never run anywhere
+      # but this runner: ubuntu-latest ships an OpenSSL-backed curl, which honours CURL_CA_BUNDLE
+      # for a private CA. The development machine's Schannel build does not, which is the whole
+      # reason the e2e path is Python — see that script's header before copying this line anywhere.
+      - name: Wait for the application through TLS
+        env:
+          CURL_CA_BUNDLE: docker/tls/ca.crt
+        run: ./scripts/e2e/wait-for.sh https://127.0.0.1/api/v1/accounts 401 120 "tiny-ledger (full, HTTPS)"
+
+      # fail_action: true, and that is the only setting here that makes this a gate. The action
+      # defaults it to FALSE — a scan that reports findings and then exits 0 is the same defect as
+      # the old Sonar step that submitted an analysis and never read the verdict, and as the
+      # deleted stage 6. Accepted findings are downgraded one at a time in .zap/rules.tsv, each
+      # naming its rule id and a reason, so what is tolerated is visible in a diff.
+      #
+      # allow_issue_writing: false — the report is an artifact and a job status. Filing a GitHub
+      # issue per run on a PUBLIC repository turns every scan into an inbox item and publishes the
+      # findings list to anyone watching, which is the opposite of useful.
+      #
+      # ZAP runs with --network=host (read out of the action's own dist/index.js at v0.15.0), so
+      # 127.0.0.1 here is the runner's loopback and reaches the published Traefik port.
+      - name: Stage 11c — OWASP ZAP baseline
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: https://127.0.0.1
+          rules_file_name: .zap/rules.tsv
+          fail_action: true
+          allow_issue_writing: false
+          # PINNED, and this is the line that has to exist before `zap` can become a REQUIRED check.
+          #
+          # The action defaults `docker_name` to `ghcr.io/zaproxy/zaproxy:stable` (action.yaml
+          # @v0.15.0). A mutable tag feeding a required status check is the exact defect spec v3.42
+          # finding 2 recorded and fixed for the buildpack builder, which had been floating on
+          # `latest`. It is worse for a scanner than for a builder: a ZAP `stable` bump ships NEW
+          # PASSIVE RULES, which fire against code nobody changed and turn `main` red for a reason
+          # that is not in any diff. That is how a required check stops being read.
+          #
+          # It also removes a split this job had carried since stage 11e landed: two scanners, two
+          # rule sets, two disposition files, and neither file recording which ZAP version its
+          # numbers came from. `.zap/rules.tsv`'s `PASS: 66` and `.zap/api-rules.tsv`'s `PASS: 119`
+          # are now counts from the same engine, so a rule firing in one scan and not the other has
+          # an explanation that is not "the versions differ".
+          #
+          # Same tag as stage 11e's `docker run` below. They move together or the split returns.
+          docker_name: ghcr.io/zaproxy/zaproxy:2.17.0
+          artifact_name: zap-baseline
+
+      # What keeps stage 11e a merge gate: `zap` is the required check, `zap-api` is not.
+      - name: "Stage 11e — the API scan job must have passed as well"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/wait-for-jobs.sh zap-api
+
+      - name: Compose logs on failure
+        if: failure()
+        run: docker compose -f docker/docker-compose.yml --profile app logs --no-color --tail 200
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f docker/docker-compose.yml --profile app down -v
+
+  # Stage 10 (spec §12.1) — Gatling load simulation and JMH benchmarks.
+  #
+  # workflow_dispatch ONLY, deliberately. A load run is minutes and needs the whole stack;
+  # firing it on every push would triple CI time to produce a number nobody reads that
+  # commit. §9.7's thresholds are assertions, so this job FAILS when a percentile is
+  # missed — see docs/performance-findings.md §2.4, where they currently do fail.
+
+  # Stage 11e in its own job, on its own stack: after the baseline it added 23 s (run 51013234295), and
+  # beside it on one runner the two slowed each other. It is not a required check by name. `zap` is, and
+  # its last step fails unless this job succeeded.
+  zap-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read   # fetch-image.sh reads this run's jobs and artifacts
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: "Fetch the container image in the background"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/bg.sh start fetch-image scripts/ci/fetch-image.sh
+
+      # NO CERTIFICATE SECRET — a throwaway CA, generated here, in this run.
+      - name: Generate the dev CA
+        run: ./scripts/tls/gen-dev-ca.sh
+
+      - name: Start the full stack behind Traefik
+        run: |
+          docker compose -f docker/docker-compose.yml up -d --wait
+          # Not earlier: it slows Keycloak's start by more than it saves, 62 s against 36 s (run
+          # 52011064119). Same tag as the scan below, which pulls it itself if this has not finished.
+          scripts/ci/bg.sh start pull-zap docker pull -q ghcr.io/zaproxy/zaproxy:2.17.0
+          scripts/ci/bg.sh wait fetch-image
           docker compose -f docker/docker-compose.yml --profile app up -d app traefik
 
       # curl, not scripts/e2e/https-check.py, and only because this step can never run anywhere
@@ -680,10 +790,6 @@ jobs:
       # What the scan does NOT do is exercise the API's data paths, and the step below now gates on
       # that error count so this cannot quietly get worse.
       #
-      # Runs BESIDE the baseline, not after it. Nothing is written, so neither scan can see the other,
-      # and the order cost 23 s (run 51013234295). A fix that makes these requests succeed is the reason
-      # to put the order back.
-      #
       # `-O` because the contract's `servers:` is `/` — a relative URL, deliberately: the contract
       # does not name a deployment. The host has to come from the runner.
       #
@@ -691,14 +797,14 @@ jobs:
       # reason stage 11d runs Trivy directly: the flags that matter here (-S, -O, the replacer) are
       # the whole decision, and they belong in the diff rather than inside an action's `cmd_options`
       # string. `--network=host` so 127.0.0.1 is the runner's loopback and reaches Traefik.
-      - name: "Stage 11e — start the ZAP API scan over the OpenAPI contract"
-        # Its own directory, so the two scans never write into the same mount.
+      - name: "Stage 11e — ZAP API scan over the OpenAPI contract"
         run: |
           set -euo pipefail
           mkdir zap-api
           cp docs/api/openapi.yaml .zap/api-rules.tsv zap-api/
           sudo chown 1000 zap-api   # the image's `zap` user, which writes the reports
-          scripts/ci/bg.sh start zap-api docker run --rm --network=host -v "$PWD/zap-api:/zap/wrk/:rw" \
+          status=0
+          docker run --rm --network=host -v "$PWD/zap-api:/zap/wrk/:rw" \
             ghcr.io/zaproxy/zaproxy:2.17.0 \
             zap-api-scan.py -t /zap/wrk/openapi.yaml -f openapi -S \
               -O https://127.0.0.1 \
@@ -709,51 +815,8 @@ jobs:
                   -config replacer.full_list(0).matchtype=REQ_HEADER \
                   -config replacer.full_list(0).matchstr=Authorization \
                   -config replacer.full_list(0).regex=false \
-                  -config replacer.full_list(0).replacement=\"Bearer $ZAP_TOKEN\""
-
-      # fail_action: true, and that is the only setting here that makes this a gate. The action
-      # defaults it to FALSE — a scan that reports findings and then exits 0 is the same defect as
-      # the old Sonar step that submitted an analysis and never read the verdict, and as the
-      # deleted stage 6. Accepted findings are downgraded one at a time in .zap/rules.tsv, each
-      # naming its rule id and a reason, so what is tolerated is visible in a diff.
-      #
-      # allow_issue_writing: false — the report is an artifact and a job status. Filing a GitHub
-      # issue per run on a PUBLIC repository turns every scan into an inbox item and publishes the
-      # findings list to anyone watching, which is the opposite of useful.
-      #
-      # ZAP runs with --network=host (read out of the action's own dist/index.js at v0.15.0), so
-      # 127.0.0.1 here is the runner's loopback and reaches the published Traefik port.
-      - name: Stage 11c — OWASP ZAP baseline
-        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
-        with:
-          target: https://127.0.0.1
-          rules_file_name: .zap/rules.tsv
-          fail_action: true
-          allow_issue_writing: false
-          # PINNED, and this is the line that has to exist before `zap` can become a REQUIRED check.
-          #
-          # The action defaults `docker_name` to `ghcr.io/zaproxy/zaproxy:stable` (action.yaml
-          # @v0.15.0). A mutable tag feeding a required status check is the exact defect spec v3.42
-          # finding 2 recorded and fixed for the buildpack builder, which had been floating on
-          # `latest`. It is worse for a scanner than for a builder: a ZAP `stable` bump ships NEW
-          # PASSIVE RULES, which fire against code nobody changed and turn `main` red for a reason
-          # that is not in any diff. That is how a required check stops being read.
-          #
-          # It also removes a split this job had carried since stage 11e landed: two scanners, two
-          # rule sets, two disposition files, and neither file recording which ZAP version its
-          # numbers came from. `.zap/rules.tsv`'s `PASS: 66` and `.zap/api-rules.tsv`'s `PASS: 119`
-          # are now counts from the same engine, so a rule firing in one scan and not the other has
-          # an explanation that is not "the versions differ".
-          #
-          # Same tag as stage 11e's `docker run` below. They move together or the split returns.
-          docker_name: ghcr.io/zaproxy/zaproxy:2.17.0
-          artifact_name: zap-baseline
-
-      - name: "Stage 11e — ZAP API scan over the OpenAPI contract"
-        run: |
-          set -uo pipefail
-          status=0
-          scripts/ci/bg.sh wait zap-api | tee zap-api.log || status=$?
+                  -config replacer.full_list(0).replacement=\"Bearer $ZAP_TOKEN\"" \
+            | tee zap-api.log || status=$?
           echo "zap-api-scan.py exit: $status" >> "$GITHUB_STEP_SUMMARY"
           # FINDINGS GATE. This landed report-only for exactly one run, which is the same call
           # stage 11d made — a scanner that arrives red for untriaged reasons is how a gate gets
@@ -769,7 +832,7 @@ jobs:
 
       # THE COVERAGE ASSERTION, and it is the reason this step is not decoration. A scan that
       # imported nothing reports nothing, which reads exactly like a clean API. ZAP prints its own
-      # count, and the baseline in the step above supplies the control: it reached `Total of 3
+      # count, and the baseline in the `zap` job supplies the control: it reached `Total of 3
       # URLs`. If this scan does not materially exceed that, it did not enumerate the contract and
       # its silence means nothing.
       - name: "Stage 11e — did it actually reach the routes?"
@@ -847,6 +910,7 @@ jobs:
   # firing it on every push would triple CI time to produce a number nobody reads that
   # commit. §9.7's thresholds are assertions, so this job FAILS when a percentile is
   # missed — see docs/performance-findings.md §2.4, where they currently do fail.
+
   load:
     # Measured 0m, but that was a default 50-user ramp; this job's own inputs offer the §9.7 figure of
     # 500, which is a different order of run. Bounded well above both rather than at the measurement.
@@ -1089,19 +1153,16 @@ jobs:
   k8s-kind:
     timeout-minutes: 30   # measured 3m; a kind cluster plus the chart rollout
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # fetch-image.sh reads this run's jobs and artifacts
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v6
-        with:
-          distribution: corretto
-          java-version: 25
-          cache: maven
-          cache-dependency-path: pom.xml
-          cache-read-only: true
-
-      - name: "Stage 14c — Start the container image build"
-        run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
+      - name: "Fetch the container image in the background"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/bg.sh start fetch-image scripts/ci/fetch-image.sh image.tar
 
       - name: "Stage 14c — Validate Kustomize packaging across all overlays"
         run: |
@@ -1132,11 +1193,11 @@ jobs:
             | kubectl apply -f -
 
       - name: "Stage 14c — Wait for the container image"
-        run: scripts/ci/build-image-bg.sh wait
+        run: scripts/ci/bg.sh wait fetch-image
 
       - name: "Stage 14c — Load Image into Kind"
         # The workers only: the control plane is tainted, so no application pod is ever placed on it.
-        run: kind load docker-image tiny-ledger:local --name kind --nodes kind-worker,kind-worker2
+        run: kind load image-archive image.tar --name kind --nodes kind-worker,kind-worker2
 
       - name: "Stage 14c — Deploy local-kind overlay"
         run: |

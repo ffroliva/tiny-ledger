@@ -53,7 +53,7 @@
 # Corrected here rather than in a follow-up, because the file that records a limit is the first
 # place a reader checks whether it still applies.
 #
-# **Stage 11e wires exactly that**, in this same `zap` job, after this scan: `zap-api-scan.py -S`
+# **Stage 11e wires exactly that**, in the `zap-api` job, which `zap` waits for: `zap-api-scan.py -S`
 # over the contract, with a token minted from Keycloak and proven live before ZAP is handed it.
 # Measured on the same stack in the same run — 14 URLs against this scan's 3, 119 passive rules
 # against its 66. Its dispositions live in `.zap/api-rules.tsv`, deliberately NOT here: that file
