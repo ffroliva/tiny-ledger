@@ -91,15 +91,12 @@ validation stay fully enforced; nothing is relaxed. Verified in the shipped byte
 ## The admin console — a named exposure, not a hidden one
 
 `https://auth.localhost` routes **everything** to Keycloak, including `/admin`, and the fixture realm
-bootstraps `admin`/`admin`. Because Traefik binds `0.0.0.0:443`, anything that can reach this machine
-on 443 and sends `Host: auth.localhost` reaches that console.
+bootstraps `admin`/`admin`. Compose publishes Traefik on `127.0.0.1` only, so anything on this machine
+that sends `Host: auth.localhost` reaches that console, and nothing on the network does.
 
 **That is acceptable only because this is a fixture marked *never deploy*.** It is written down here
-rather than left to be discovered. Two things make it materially safer if you want them:
+rather than left to be discovered. One thing makes it materially safer still:
 
-- bind the published port to loopback: `TINY_LEDGER_HTTPS_PORT=127.0.0.1:443` is **not** currently
-  supported by the compose mapping — the honest fix is a firewall rule or a machine not on a shared
-  network;
 - narrow the router to `Host(\`auth.localhost\`) && PathPrefix(\`/realms\`)`, which costs one line
   and removes the console from the edge entirely. **Not done**, because the runbooks use the console
   and no deployment exists to protect.
