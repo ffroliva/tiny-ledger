@@ -186,17 +186,4 @@
     <cve>CVE-2026-59899</cve>
   </suppress>
 
-  <suppress until="2026-11-08Z">
-    <notes>
-      tomcat-embed-core 11.0.24. The bump from 11.0.22 to 11.0.24 cleared FIVE of the six findings
-      against this artefact — CVE-2026-55276, CVE-2026-53434, CVE-2026-59083, CVE-2026-59084 and
-      CVE-2026-53404 are gone, which is the upgrade doing real work rather than a version number
-      moving. CVE-2026-66299 survives it, and 11.0.24 is the current release (Maven Central,
-      2026-08-08), so there is nothing further to upgrade to. Re-check at expiry: Tomcat patches
-      often, and this is the entry most likely to be removable rather than renewed.
-    </notes>
-    <packageUrl regex="true">^pkg:maven/org\.apache\.tomcat\.embed/tomcat-embed-.*@11\.0\.24$</packageUrl>
-    <cve>CVE-2026-66299</cve>
-  </suppress>
-
 </suppressions>
