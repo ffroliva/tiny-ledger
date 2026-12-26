@@ -27,6 +27,9 @@ class PipelineSpeedTest {
     private static final Pattern JOB = Pattern.compile("(?m)^ {2}([a-z0-9-]+):\\s*$");
     private static final Pattern NEEDS = Pattern.compile("(?m)^ {4}needs:\\s*(.+?)\\s*(#.*)?$");
 
+    private static final Path INTEGRATION_BASE =
+            Path.of("src/test/java/com/ffroliva/tinyledger/testsupport/AbstractIntegrationTest.java");
+
     private final Map<String, String> jobs = jobs();
 
     @Test
@@ -58,15 +61,50 @@ class PipelineSpeedTest {
     @Test
     void slowPullsStartBeforeTheStepTheyOverlap() {
         assertThat(jobs.get("integration")).containsSubsequence("start pull-images", "mvnw -q verify -Pit");
-        assertThat(jobs.get("zap")).containsSubsequence("start pull-zap", "up -d --wait", "zaproxy/action-baseline@");
+        assertThat(jobs.get("zap"))
+                .containsSubsequence(
+                        "start pull-zap",
+                        "up -d --wait",
+                        "bg.sh start zap-api",
+                        "zaproxy/action-baseline@",
+                        "bg.sh wait zap-api");
         assertThat(jobs.get("k8s-kind"))
                 .containsSubsequence("build-image-bg.sh start", "helm/kind-action@", "kubectl apply -f -", "kind load");
     }
 
+    /** A cache key is written once. A job that resolves little must not be the one that writes it. */
+    @Test
+    void onlyTheIntegrationJobSavesTheMavenCache() {
+        List<String> writers = jobs.entrySet().stream()
+                .filter(job -> job.getValue().contains("cache: maven"))
+                .filter(job -> !job.getValue().contains("cache-read-only: true"))
+                .map(Map.Entry::getKey)
+                .toList();
+
+        assertThat(writers).containsExactly("integration");
+    }
+
+    @Test
+    void theDeadLetterTestsDoNotSleepThroughTheProductionRetryInterval() throws IOException {
+        assertThat(Files.readString(Path.of("src/main/resources/application-full.properties")))
+                .contains("ledger.audit.retry-interval=1s");
+        assertThat(Files.readString(INTEGRATION_BASE)).contains("ledger.audit.retry-interval");
+    }
+
+    /** Some hosted runners hold 127.0.0.2:443, and a wildcard bind collides with it. */
+    @Test
+    void nothingPublishesThePrivilegedPortsOnEveryInterface() throws IOException {
+        assertThat(Files.readString(Path.of("docker/docker-compose.yml")))
+                .contains("\"127.0.0.1:${TINY_LEDGER_HTTPS_PORT:-443}:443\"")
+                .contains("\"127.0.0.1:${TINY_LEDGER_HTTP_PORT:-80}:80\"");
+        assertThat(Files.readString(Path.of("scripts/k8s/kind-config.yaml")))
+                .containsPattern("hostPort: 80\\s+listenAddress: 127.0.0.1")
+                .containsPattern("hostPort: 443\\s+listenAddress: 127.0.0.1");
+    }
+
     @Test
     void theIntegrationContainersStartTogether() throws IOException {
-        String base = Files.readString(
-                Path.of("src/test/java/com/ffroliva/tinyledger/testsupport/AbstractIntegrationTest.java"));
+        String base = Files.readString(INTEGRATION_BASE);
 
         assertThat(base)
                 .contains("Startables.deepStart(POSTGRES, REDIS, KAFKA, KEYCLOAK).join()")

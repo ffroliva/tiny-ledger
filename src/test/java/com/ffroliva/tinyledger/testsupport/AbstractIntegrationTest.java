@@ -209,6 +209,9 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.data.redis.port", REDIS::getFirstMappedPort);
 
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        // All nine retries still run before a record is parked. At the production second each, the three
+        // dead-letter tests spent 27 s of the suite asleep.
+        registry.add("ledger.audit.retry-interval", () -> "50ms");
 
         registry.add(
                 "spring.security.oauth2.resourceserver.jwt.issuer-uri",
