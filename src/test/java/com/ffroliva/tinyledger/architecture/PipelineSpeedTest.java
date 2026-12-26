@@ -62,6 +62,8 @@ class PipelineSpeedTest {
 
     @Test
     void slowPullsStartBeforeTheStepTheyOverlap() {
+        assertThat(jobs.get("image"))
+                .containsSubsequence("bg.sh start \"pull-", "actions/setup-java@", "build-image.sh");
         assertThat(jobs.get("integration")).containsSubsequence("start pull-images", "mvnw -q verify -Pit");
         assertThat(jobs.get("zap"))
                 .containsSubsequence(
@@ -82,6 +84,14 @@ class PipelineSpeedTest {
         assertThat(jobsContaining("bg.sh start fetch-image"))
                 .containsExactlyInAnyOrder("security", "e2e", "zap", "zap-api", "k8s-kind")
                 .isEqualTo(jobsContaining("bg.sh wait fetch-image"));
+    }
+
+    /** Its database cache is 1 GB, and stage 11d has downloaded the same databases by then. */
+    @Test
+    void theImageScanReusesTheDatabasesStage11dDownloaded() {
+        assertThat(jobs.get("security"))
+                .containsSubsequence("$PWD/.cache/trivy:/cache", "aquasecurity/trivy-action@", "cache: false")
+                .doesNotContain("cache-dir:");
     }
 
     /** `zap-api` is not a required check, so the required one has to fail with it. */

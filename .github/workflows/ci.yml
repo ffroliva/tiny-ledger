@@ -199,20 +199,25 @@ jobs:
   # The application image, built once and handed to every job that scans or runs it. Five builds of the
   # same commit cost 61 s on an idle runner and 84 s beside a starting Keycloak (run 52012693277), and what
   # Trivy scanned was not the image ZAP or kind ran. A job artifact, not a release: no registry, no
-  # credential, one day of retention. NOT a required check, and it does not have to be: every consumer
+  # credential. Kept 30 days, as long as GitHub allows a re-run: re-running only the failed jobs fetches it again. NOT a required check, and it does not have to be: every consumer
   # runs scripts/ci/fetch-image.sh, which fails when this job did not succeed.
   image:
     timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # The digests are pom.xml's. Never joined: the build pulls whatever is missing.
+      - name: "Pull the builder and run image in the background"
+        run: |
+          images=$(sed -nE 's/^ *<(builder|runImage)>([^<]+)<.*/\2/p' pom.xml)
+          for image in $images; do scripts/ci/bg.sh start "pull-${image##*:}" docker pull -q "$image"; done
       - uses: actions/setup-java@v6
         with: { distribution: corretto, java-version: '25', cache: maven, cache-dependency-path: pom.xml, cache-read-only: true }
       - name: "Build the container image"
         run: scripts/ci/build-image.sh image.tar.zst
       - name: "Publish the container image to this run"
         uses: actions/upload-artifact@v7
-        with: { name: image, path: image.tar.zst, compression-level: 0, retention-days: 1, overwrite: true, if-no-files-found: error }
+        with: { name: image, path: image.tar.zst, compression-level: 0, retention-days: 30, overwrite: true, if-no-files-found: error }
 
   security:
     timeout-minutes: 30   # measured 2m; pulls the Compose images and Trivy's vulnerability DB
@@ -308,11 +313,12 @@ jobs:
             echo "|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
           fail=0
+          mkdir -p .cache/trivy   # as the runner's user: the image scan below reuses these databases
           for ref in $images; do
             f="trivy-$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '_').json"
             # --scanners vuln: secret and misconfig findings in a third-party image report on their
             # build choices, not on ours.
-            docker run --rm -v trivy-cache:/root/.cache/trivy aquasec/trivy:0.73.0 \
+            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/.cache/trivy:/cache" -e TRIVY_CACHE_DIR=/cache aquasec/trivy:0.73.0 \
               image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
               --quiet --format json "$ref" > "$f" || echo "::warning::trivy failed on $ref"
             # `|| echo -1`, exactly as stage 11e reads its ZAP count: a missing, empty or truncated
@@ -370,6 +376,9 @@ jobs:
           # KNOWN-UNFIXABLE CRITICALS PRESENT IN THE IMAGE. That is accepted, not overlooked.
           ignore-unfixed: true
           trivyignores: .trivyignore
+          # Stage 11d has just downloaded the same databases into the action's default `cache-dir`.
+          # Restoring yesterday's from the Actions cache instead cost 17-48 s (run 52014259961).
+          cache: false
 
       # ---------------------------------------------------------------------------------------
       # Stage 11d. The Compose images are the surface nothing else covers: Dependabot has no
@@ -674,13 +683,6 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose -f docker/docker-compose.yml --profile app down -v
-
-  # Stage 10 (spec §12.1) — Gatling load simulation and JMH benchmarks.
-  #
-  # workflow_dispatch ONLY, deliberately. A load run is minutes and needs the whole stack;
-  # firing it on every push would triple CI time to produce a number nobody reads that
-  # commit. §9.7's thresholds are assertions, so this job FAILS when a percentile is
-  # missed — see docs/performance-findings.md §2.4, where they currently do fail.
 
   # Stage 11e in its own job, on its own stack: after the baseline it added 23 s (run 51013234295), and
   # beside it on one runner the two slowed each other. It is not a required check by name. `zap` is, and
