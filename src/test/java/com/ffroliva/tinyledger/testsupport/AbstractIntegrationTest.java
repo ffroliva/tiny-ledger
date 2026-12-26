@@ -57,6 +57,7 @@ public abstract class AbstractIntegrationTest {
                     DockerImageName.parse("quay.io/keycloak/keycloak:26.8.4"))
             .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
             .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
+            .withEnv("JAVA_OPTS_APPEND", "-XX:TieredStopAtLevel=1") // a short-lived JVM: start faster, never optimise
             .withCopyFileToContainer(
                     MountableFile.forHostPath("docker/keycloak/realm-tiny-ledger.json"),
                     "/opt/keycloak/data/import/realm-tiny-ledger.json")
@@ -212,6 +213,8 @@ public abstract class AbstractIntegrationTest {
         // All nine retries still run before a record is parked. At the production second each, the three
         // dead-letter tests spent 27 s of the suite asleep.
         registry.add("ledger.audit.retry-interval", () -> "50ms");
+        // Each retry also waits for the fetch already in flight, which the broker holds for this long.
+        registry.add("spring.kafka.consumer.fetch-max-wait", () -> "50ms");
 
         registry.add(
                 "spring.security.oauth2.resourceserver.jwt.issuer-uri",

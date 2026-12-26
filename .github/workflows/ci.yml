@@ -41,8 +41,8 @@ permissions:
 # NO JOB WAITS FOR `gate`, and that is the largest single saving in this file: the edge held every other
 # job back by 22-29 s of queue and formatting check (run 51013234295). `gate` is a required check, so a
 # red one still blocks the merge; what is given up is the early stop, which protected billed minutes on
-# a private repository and protects nothing on a public one (ADR 0003 §3). The only edge left on the push
-# path is `sonar`, which consumes what `unit` and `integration` produce. `PipelineSpeedTest` holds this.
+# a private repository and protects nothing on a public one (ADR 0003 §3). `sonar` consumes what `unit`
+# and `integration` produce, and waits for them after its own setup. `PipelineSpeedTest` holds this.
 jobs:
   gate:
     # Measured 0m on run 32582281310. The bound is not a performance budget — it is what stops a hung
@@ -925,7 +925,7 @@ jobs:
         if: always()
         run: docker compose -f docker/docker-compose.yml down -v
 
-  # SonarCloud. Deliberately LAST and dependent on both test jobs, because its whole value is the
+  # SonarCloud. Its analysis is deliberately LAST and dependent on both test jobs, because its whole value is the
   # coverage those jobs produce — running it early would publish a number measured from nothing.
   #
   # IT IS A GATE, via `-Dsonar.qualitygate.wait=true` on the run step below — see the long comment
@@ -938,8 +938,10 @@ jobs:
     # Measured 1m — but `-Dsonar.qualitygate.wait=true` blocks on SonarCloud finishing server-side,
     # which is exactly the kind of wait that can hang on someone else's outage.
     timeout-minutes: 20
-    needs: [unit, integration]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # wait-for-jobs.sh reads this run's jobs
     # Skips cleanly on forks, where secrets are not available: a PR from a fork would otherwise fail
     # this job for a reason the contributor cannot fix.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -954,6 +956,12 @@ jobs:
       - name: Cache SonarCloud packages
         uses: actions/cache@v6
         with: { path: ~/.sonar/cache, key: "${{ runner.os }}-sonar", restore-keys: "${{ runner.os }}-sonar" }
+
+      # In place of `needs: [unit, integration]`: everything above has run by the time they finish.
+      - name: "Wait for the unit and integration jobs"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/wait-for-jobs.sh unit integration
 
       - uses: actions/download-artifact@v8
         with: { name: jacoco-unit, path: target/site/jacoco }

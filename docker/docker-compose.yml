@@ -94,6 +94,8 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # A fixture that lives for minutes: start faster rather than optimise for a long run.
+      JAVA_OPTS_APPEND: -XX:TieredStopAtLevel=1
       # Issue #11. WITHOUT this, Keycloak derives `iss` from the caller's Host header, so the issuer
       # is whatever the caller happened to TYPE. Measured 2026-08-08 against this exact stack:
       #

@@ -38,7 +38,7 @@ class PipelineSpeedTest {
     }
 
     @Test
-    void onlySonarWaitsForAnotherJobOnThePushPath() {
+    void noJobOnThePushPathQueuesBehindAnother() {
         Map<String, String> edges = new LinkedHashMap<>();
         jobs.forEach((name, body) -> {
             Matcher needs = NEEDS.matcher(body);
@@ -46,7 +46,9 @@ class PipelineSpeedTest {
         });
 
         // `load` runs on workflow_dispatch only.
-        assertThat(edges).isEqualTo(Map.of("sonar", "[unit, integration]", "load", "gate"));
+        assertThat(edges).isEqualTo(Map.of("load", "gate"));
+        assertThat(jobs.get("sonar"))
+                .containsSubsequence("actions/setup-java@", "wait-for-jobs.sh unit integration", "sonar:sonar");
     }
 
     @Test
