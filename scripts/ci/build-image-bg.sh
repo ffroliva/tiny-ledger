@@ -6,34 +6,19 @@
 #
 #   scripts/ci/build-image-bg.sh start   # returns at once
 #   scripts/ci/build-image-bg.sh wait    # blocks, prints the build log, exits with the build's code
-#
-# A background process outlives its step on GitHub-hosted runners (orphans are reaped at job end),
-# which is what makes the split across steps work. `wait` without `start` fails rather than hanging.
 set -euo pipefail
 
-dir="${RUNNER_TEMP:-/tmp}"
-log="$dir/build-image.log"
-rc="$dir/build-image.rc"
-started="$dir/build-image.started"
+bg="$(dirname "$0")/bg.sh"
 
 case "${1:-}" in
   start)
-    rm -f "$rc"
-    touch "$started"
     # Full plugin coordinates, not the `spring-boot:` prefix: resolving the prefix downloads group
     # metadata from Maven Central, and when that fetch flakes the build dies with "No plugin found for
     # prefix 'spring-boot'" (seen on CI, 2026-12-22). The version comes from the Boot parent.
-    nohup bash -c "./mvnw -q org.springframework.boot:spring-boot-maven-plugin:build-image -DskipTests >'$log' 2>&1; echo \$? >'$rc'" \
-      >/dev/null 2>&1 &
-    echo "image build started in the background (pid $!)"
+    exec "$bg" start build-image ./mvnw -q org.springframework.boot:spring-boot-maven-plugin:build-image -DskipTests
     ;;
   wait)
-    [ -f "$started" ] || { echo "::error::build-image-bg.sh wait called without start"; exit 2; }
-    while [ ! -f "$rc" ]; do sleep 2; done
-    cat "$log"
-    code="$(cat "$rc")"
-    [ "$code" -eq 0 ] || echo "::error::background image build failed (exit $code)"
-    exit "$code"
+    exec "$bg" wait build-image
     ;;
   *)
     echo "usage: $0 start|wait" >&2

@@ -13,6 +13,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.ConfluentKafkaContainer;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
@@ -67,10 +68,9 @@ public abstract class AbstractIntegrationTest {
                     .withStartupTimeout(Duration.ofMinutes(3)));
 
     static {
-        POSTGRES.start();
-        REDIS.start();
-        KAFKA.start();
-        KEYCLOAK.start();
+        // Together, not one after another: none of the four depends on another, and serially they cost
+        // 49 s of the suite's 141 (run 51013234295).
+        Startables.deepStart(POSTGRES, REDIS, KAFKA, KEYCLOAK).join();
     }
 
     protected static String issuerUri() {

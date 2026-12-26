@@ -38,6 +38,11 @@ concurrency:
 permissions:
   contents: read
 
+# NO JOB WAITS FOR `gate`, and that is the largest single saving in this file: the edge held every other
+# job back by 22-29 s of queue and formatting check (run 51013234295). `gate` is a required check, so a
+# red one still blocks the merge; what is given up is the early stop, which protected billed minutes on
+# a private repository and protects nothing on a public one (ADR 0003 §3). The only edge left on the push
+# path is `sonar`, which consumes what `unit` and `integration` produce. `PipelineSpeedTest` holds this.
 jobs:
   gate:
     # Measured 0m on run 32582281310. The bound is not a performance budget — it is what stops a hung
@@ -93,7 +98,6 @@ jobs:
 
   unit:
     timeout-minutes: 20   # measured 1m
-    needs: gate
     # No Docker required: `verify` starts zero containers **by construction** — surefire's *IT.java
     # exclusion (pom.xml) keeps the containerised suites out — not because any gate asserts it.
     # AGENTS.md: if you state a rule, say which gate enforces it, or say plainly that none does.
@@ -130,12 +134,26 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: jacoco-unit, path: target/site/jacoco/jacoco.xml, if-no-files-found: error }
 
+      # Also for `sonar`, which needs bytecode beside the source. Compiling it a second time there cost
+      # 23 s on the longest chain of the pipeline (run 51013234295).
+      - name: "Publish compiled classes"
+        uses: actions/upload-artifact@v7
+        with:
+          name: classes
+          path: |
+            target/classes
+            target/test-classes
+          if-no-files-found: error
+
   integration:
     timeout-minutes: 30   # measured 3m; four real containers, so the headroom is deliberate
-    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Overlaps the pulls with the compile. The tags come from the Compose file, which matches
+      # AbstractIntegrationTest's. Never joined: Testcontainers pulls whatever is still missing.
+      - name: "Pull the backing-service images in the background"
+        run: scripts/ci/bg.sh start pull-images docker compose -f docker/docker-compose.yml pull -q postgres redis kafka keycloak
       - uses: actions/setup-java@v6
         with: { distribution: corretto, java-version: '25', cache: maven }
       - name: "Stage 7 — integration suite against real Postgres/Redis/Kafka"
@@ -172,7 +190,6 @@ jobs:
 
   security:
     timeout-minutes: 30   # measured 2m; builds the image and pulls Trivy's vulnerability DB
-    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -384,7 +401,6 @@ jobs:
   cli:
     timeout-minutes: 10   # measured 0m
     runs-on: ubuntu-latest
-    needs: gate
     defaults:
       run:
         working-directory: ledger-cli
@@ -425,7 +441,6 @@ jobs:
   e2e:
     timeout-minutes: 30   # measured 3m; two legs (image and jar) over the same four-container stack
     runs-on: ubuntu-latest
-    needs: gate   # not cli: an ordering-only edge that cost ~40s; a red cli still fails the run
     steps:
       - uses: actions/checkout@v7
 
@@ -443,6 +458,9 @@ jobs:
       # containers exist and the app races Keycloak's realm import.
       - name: Start the image build
         run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
+
+      - name: Show what holds ports 80 and 443
+        run: sudo ss -tanp '( sport = :80 or sport = :443 )'
 
       - name: Start the full stack (Postgres, Redis, Kafka, Keycloak)
         run: docker compose -f docker/docker-compose.yml up -d --wait
@@ -548,7 +566,6 @@ jobs:
   # real writes.
   zap:
     runs-on: ubuntu-latest
-    needs: gate
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -562,9 +579,17 @@ jobs:
       - name: Start the image build
         run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
 
+      # 22 s in front of the baseline scan otherwise (run 51013234295). Same tag as both ZAP steps below,
+      # which pull it themselves if this has not finished.
+      - name: Pull the ZAP image in the background
+        run: scripts/ci/bg.sh start pull-zap docker pull -q ghcr.io/zaproxy/zaproxy:2.17.0
+
       # NO CERTIFICATE SECRET — a throwaway CA, generated here, in this run.
       - name: Generate the dev CA
         run: ./scripts/tls/gen-dev-ca.sh
+
+      - name: Show what holds ports 80 and 443
+        run: sudo ss -tanp '( sport = :80 or sport = :443 )'
 
       - name: Start the full stack behind Traefik
         run: |
@@ -923,8 +948,10 @@ jobs:
         with: { name: jacoco-unit, path: target/site/jacoco }
       - uses: actions/download-artifact@v8
         with: { name: jacoco-it, path: target/site/jacoco-it }
+      - uses: actions/download-artifact@v8
+        with: { name: classes, path: target }
 
-      - name: "Both coverage reports must be present"
+      - name: "Both coverage reports and the classes must be present"
         # The artifacts are uploaded with if-no-files-found: error, so this is belt and braces — but
         # sonar.coverage.jacoco.xmlReportPaths IGNORES missing files, so without this check a lost
         # artifact would be reported as reduced coverage rather than as a broken pipeline.
@@ -933,11 +960,10 @@ jobs:
             [ -s "$f" ] || { echo "::error::$f missing or empty — coverage would be understated"; exit 1; }
             echo "$f: $(wc -c < "$f") bytes"
           done
-
-      - name: "Compile without re-running tests"
-        # Sonar analyses bytecode as well as source, so the classes must exist. -DskipTests keeps the
-        # suites from running a third time; the coverage comes from the artifacts above, not from here.
-        run: ./mvnw -q -DskipTests package
+          # Sonar analyses bytecode as well as source, so the classes `unit` compiled must have arrived.
+          n=$(find target/classes -name '*.class' | wc -l)
+          echo "target/classes: $n class files"
+          [ "$n" -gt 0 ] || { echo "::error::no compiled classes — the analysis would run on source alone"; exit 1; }
 
       - name: "Stage 13 — SonarCloud analysis"
         env:
@@ -1001,7 +1027,6 @@ jobs:
   iac:
     timeout-minutes: 15   # measured 1m
     runs-on: ubuntu-latest
-    needs: gate
     steps:
       - uses: actions/checkout@v7
 
@@ -1041,7 +1066,6 @@ jobs:
   k8s-kind:
     timeout-minutes: 30   # measured 3m; a kind cluster plus the chart rollout
     runs-on: ubuntu-latest
-    needs: gate   # not cli: an ordering-only edge that cost ~40s; a red cli still fails the run
     steps:
       - uses: actions/checkout@v7
 
@@ -1051,6 +1075,9 @@ jobs:
           java-version: 25
           cache: maven
 
+      - name: "Stage 14c — Start the container image build"
+        run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
+
       - name: "Stage 14c — Validate Kustomize packaging across all overlays"
         run: |
           kubectl kustomize deploy/k8s/base > /dev/null
@@ -1059,8 +1086,8 @@ jobs:
           kubectl kustomize deploy/k8s/overlays/azure-aks > /dev/null
           echo "### Kustomize: base + 3 overlays verified" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: "Stage 14c — Start the container image build"
-        run: scripts/ci/build-image-bg.sh start   # overlaps the next slow step; joined by `wait` below
+      - name: Show what holds ports 80 and 443
+        run: sudo ss -tanp '( sport = :80 or sport = :443 )'
 
       - name: "Stage 14c — Create Kind Cluster"
         uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
@@ -1068,6 +1095,17 @@ jobs:
           version: v0.27.0
           cluster_name: kind
           config: scripts/k8s/kind-config.yaml
+          # Not a shorter wait for the same thing: every rollout below blocks until it is ready, and
+          # nothing schedules before its node is. Waiting here as well only delayed the image load.
+          wait: 0s
+
+      # Everything but the application, whose image is still being built and loaded: the backing services
+      # pull and start during that time. The full overlay is applied after the load.
+      - name: "Stage 14c — Start the backing services"
+        run: |
+          kubectl kustomize deploy/k8s/overlays/local-kind \
+            | yq 'select(.kind != "Deployment" or .metadata.name != "tiny-ledger")' \
+            | kubectl apply -f -
 
       - name: "Stage 14c — Wait for the container image"
         run: scripts/ci/build-image-bg.sh wait

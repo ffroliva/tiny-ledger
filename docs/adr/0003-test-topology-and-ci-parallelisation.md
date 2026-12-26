@@ -89,6 +89,12 @@ call against the arithmetic above, not a default.
 
 ### 3. Cheap gates fail fast, before expensive minutes are spent.
 
+> **Superseded 2026-12-26.** No job waits for `gate` any more. The premise was billed minutes, and
+> standard runners are free on a public repository, while the edge delayed every other job by 22–29 s
+> (run 51013234295) against a budget of three minutes for the whole run. `gate` remains a required
+> check, so a formatting slip still blocks the merge; it no longer stops the other jobs from starting.
+> `PipelineSpeedTest` holds the job graph.
+
 `spotless:check` takes seconds. It gates the expensive jobs, so a formatting slip never burns
 container minutes. (A docs-governance script shared that job when this ADR was written; it was
 removed on 2026-08-06 — spec §8.4.)
