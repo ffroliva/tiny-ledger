@@ -8,6 +8,7 @@
   `PipelineSpeedTest` holds each property (ADR 0003 §3).
 - **The `cp-kafka:8.4.1` advisory ceiling is 29** (was 28): CVE-2026-150246 in the RHEL base layer; no
   newer image exists (EX-004).
+- **Tomcat 11.0.29** (was 11.0.25), for CVE-2026-118028.
 - **Compose publishes Traefik on `127.0.0.1` only**, and the kind cluster its ingress ports likewise.
   The fixture realm's admin console is no longer reachable from the network, and the stack starts on a
   hosted runner that already holds `127.0.0.2:443`.

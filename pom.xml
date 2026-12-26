@@ -80,8 +80,11 @@
 
          11.0.25 is the current release of the same patch line, so this is the same clean, stable
          upgrade the first bump took rather than a version chosen to satisfy a scanner. The
-         measurement that matters is the next Dependency-Check run, not this comment. -->
-    <tomcat.version>11.0.25</tomcat.version>
+         measurement that matters is the next Dependency-Check run, not this comment.
+
+         11.0.29 for CVE-2026-118028 (CRITICAL, RewriteValve), reported against 11.0.25 by the Trivy
+         image scan of run 52013764398. -->
+    <tomcat.version>11.0.29</tomcat.version>
 
     <!-- OVERRIDES spring-boot-dependencies 4.1.2 (which manages kotlin.version at 2.3.21). The
          jar arrives at runtime through okhttp-jvm, under the OpenTelemetry OTLP exporter.
