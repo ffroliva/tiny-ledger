@@ -5,14 +5,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.registry.otlp.ExemplarContextProvider;
 import io.micrometer.tracing.Tracer;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.health.DataRedisHealthIndicator;
+import org.springframework.boot.data.redis.health.DataRedisReactiveHealthIndicator;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
+import org.springframework.boot.health.contributor.Status;
+import org.springframework.boot.health.registry.HealthContributorRegistry;
+import org.springframework.boot.health.registry.ReactiveHealthContributorRegistry;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.RestClient;
@@ -31,8 +43,7 @@ import org.springframework.web.client.RestClient;
  *
  * <p>Runs under {@code standalone}, so it starts no containers and stays on the fast {@code verify}
  * path (ADR 0003). The management chain is profile-independent, so {@code full} would prove nothing
- * extra here — and {@code standalone} proves one thing {@code full} could not: see
- * {@link #redisBeingDownDoesNotMakeTheInstanceUnready()}.
+ * extra here. The readiness-group guard is {@link #redisBeingDownDoesNotMakeTheInstanceUnready}.
  *
  * <p>{@code management.server.port=0} takes a random free port so parallel runs cannot collide;
  * {@code @LocalManagementPort} reads back which one. {@code management.server.address} is inherited
@@ -137,17 +148,73 @@ class ActuatorProbeTest {
 
     /**
      * ADR 0004 / E10: the ledger must keep serving while Redis is down, so {@code redis} is
-     * deliberately absent from the readiness group. Measured 2026-08-07 and this is why the test can
-     * live on the fast path: {@code spring-boot-starter-data-redis} is an unconditional dependency, so
-     * Boot auto-configures {@code RedisHealthIndicator} under {@code standalone} too — where no Redis
-     * exists and none is wanted, {@code RateLimitConfig} using Caffeine there. Its contributor
-     * therefore reads {@code DOWN} with no container running at all, which makes this the assertion
-     * that fails the moment someone "completes" the readiness group. E10's own coverage needs a real
-     * outage under {@code -Pit}; this needs nothing.
+     * deliberately absent from the readiness group. Under {@code standalone} the Redis health
+     * contributor is disabled altogether (see {@link #redisHealthContributorIsAbsentInStandalone}), so
+     * a live readiness probe can no longer observe a Redis outage. The guard is therefore the group's
+     * declared membership: it must stay exactly {@code readinessState}, and the probe must answer
+     * {@code 200}. E10's own coverage with a real outage needs {@code -Pit}.
      */
     @Test
-    void redisBeingDownDoesNotMakeTheInstanceUnready() {
+    void redisBeingDownDoesNotMakeTheInstanceUnready(@Autowired Environment env) {
+        assertThat(env.getProperty("management.endpoint.health.group.readiness.include"))
+                .as("the readiness group must not list the redis contributor")
+                .isEqualTo("readinessState");
         assertThat(statusOfManagement("health/readiness")).isEqualTo(200);
+    }
+
+    /**
+     * In {@code standalone} mode there is no Redis instance (cache and rate limiting are in-memory),
+     * so the Spring Boot Redis health contributor must not be registered. Leaving it active causes
+     * repeated {@code RedisConnectionFailureException} warnings and forces aggregate health to
+     * {@code DOWN}.
+     *
+     * <p>The {@code ping} contributor is asserted present as a control so a wholesale disable of the
+     * health subsystem cannot satisfy the absence check. The non-standalone profile files are also
+     * checked so the opt-out stays scoped to {@code standalone} and leaves {@code full} and
+     * {@code load} unchanged.
+     */
+    @Test
+    void redisHealthContributorIsAbsentInStandalone(
+            @Autowired ApplicationContext context,
+            @Autowired HealthContributorRegistry registry,
+            @Autowired ObjectProvider<ReactiveHealthContributorRegistry> reactiveRegistry,
+            @Autowired HealthEndpoint healthEndpoint)
+            throws IOException {
+        assertThat(context.getBeansOfType(DataRedisHealthIndicator.class))
+                .as("no DataRedisHealthIndicator bean should exist in standalone")
+                .isEmpty();
+        assertThat(context.getBeansOfType(DataRedisReactiveHealthIndicator.class))
+                .as("no DataRedisReactiveHealthIndicator bean should exist in standalone")
+                .isEmpty();
+        assertThat(context.containsBean("redisHealthContributor"))
+                .as("redisHealthContributor bean should not exist in standalone")
+                .isFalse();
+        assertThat(registry.getContributor("redis"))
+                .as("redis contributor should not be registered in HealthContributorRegistry")
+                .isNull();
+        ReactiveHealthContributorRegistry reactive = reactiveRegistry.getIfAvailable();
+        if (reactive != null) {
+            assertThat(reactive.getContributor("redis"))
+                    .as("redis contributor should not be registered in ReactiveHealthContributorRegistry")
+                    .isNull();
+        }
+        assertThat(registry.getContributor("ping"))
+                .as("control: default health contributors remain registered")
+                .isNotNull();
+        assertThat(healthEndpoint.health().getStatus())
+                .as("aggregate health in standalone should be UP without Redis")
+                .isEqualTo(Status.UP);
+
+        for (String file :
+                new String[] {"application.properties", "application-full.properties", "application-load.properties"}) {
+            Properties props = new Properties();
+            try (InputStream in = Files.newInputStream(Path.of("src/main/resources", file))) {
+                props.load(in);
+            }
+            assertThat(props.getProperty("management.health.redis.enabled"))
+                    .as("%s must not disable the Redis health contributor", file)
+                    .isNull();
+        }
     }
 
     /**
