@@ -1,5 +1,6 @@
 package com.ffroliva.tinyledger.ledger.domain;
 
+import com.ffroliva.tinyledger.shared.TenantId;
 import java.time.Instant;
 import java.util.List;
 
@@ -44,26 +45,62 @@ public final class EventCanonicalForm {
      * unreproducible. The version therefore travels <strong>outside</strong> the preimage, on the
      * proof artifact, which is what makes a v2 addable rather than breaking.
      *
-     * <p>A v2 that includes the event envelope's tenant is anticipated by the ledger tenancy design.
-     * When it arrives it is a <em>new</em> method beside this one, never an edit to it, and both are
-     * retained permanently so historical proofs stay verifiable.
+     * <p>{@link #V2} is that new method beside this one, never an edit to it; both are retained
+     * permanently so historical proofs stay verifiable.
      */
     public static final int V1 = 1;
 
+    /**
+     * The version {@link #ofV2} produces: the same five-field header, then the stream's tenant, then
+     * the payload. It is the only version that encodes {@code AssetSwapped}, and it is what new proofs
+     * are built from, so a proof now attests to the tenant its stream was bound to as well as to the
+     * events.
+     */
+    public static final int V2 = 2;
+
     private EventCanonicalForm() {}
 
-    /** The canonical string for one event. Stable across JVMs, locales and releases. */
+    /**
+     * The version 1 canonical string for one event. Stable across JVMs, locales and releases.
+     *
+     * @throws UnsupportedCanonicalFormException for an event type version 1 never learned to encode
+     */
     public static String of(LedgerEvent event) {
         StringBuilder out = new StringBuilder();
+        header(out, event);
+        payload(out, event, V1);
+        return out.toString();
+    }
 
-        // The header every event carries, taken from the interface rather than from each record, so
-        // these five can never disagree between arms.
+    /**
+     * The version 2 canonical string for one event of the stream bound to {@code tenant}.
+     *
+     * <p>The tenant is hashed right after the five-field header, and a stream opened before tenancy
+     * existed ({@code tenant == null}) takes the {@code -1:} null encoding, so it can never equal a
+     * stream of any real tenant. Hashing it per event, not once per stream, is what lets a single
+     * event be checked against its proof without the rest of the stream.
+     */
+    public static String ofV2(LedgerEvent event, TenantId tenant) {
+        StringBuilder out = new StringBuilder();
+        header(out, event);
+        field(out, tenant == null ? null : tenant.value());
+        payload(out, event, V2);
+        return out.toString();
+    }
+
+    /**
+     * The header every event carries, taken from the interface rather than from each record, so
+     * these five can never disagree between arms or between versions.
+     */
+    private static void header(StringBuilder out, LedgerEvent event) {
         field(out, event.eventType());
         field(out, event.accountId().value().toString());
         field(out, Long.toString(event.version()));
         field(out, instant(event.occurredAt()));
         field(out, event.actor());
+    }
 
+    private static void payload(StringBuilder out, LedgerEvent event, int version) {
         switch (event) {
             case AccountOpened e -> {
                 field(out, e.owner());
@@ -91,6 +128,21 @@ public final class EventCanonicalForm {
                 field(out, e.reference());
                 field(out, money(e.balanceAfter()));
             }
+            case AssetSwapped e -> {
+                if (version == V1) throw new UnsupportedCanonicalFormException(V1, e.eventType());
+                field(out, e.movementUid().toString());
+                field(out, quantity(e.out()));
+                lots(out, e.consumedLots());
+                field(out, e.selector() == null ? null : e.selector().name());
+                field(out, quantity(e.in()));
+                lots(out, List.of(e.acquiredLot()));
+                field(out, money(e.proceeds()));
+                field(out, money(e.basisConsumed()));
+                field(out, money(e.realisedPnl()));
+                field(out, money(e.purchaseCost()));
+                field(out, e.reference());
+                field(out, money(e.balanceAfter()));
+            }
             case MovementRejected e -> {
                 field(out, e.movementUid().toString());
                 field(out, e.type() == null ? null : e.type().name());
@@ -98,7 +150,6 @@ public final class EventCanonicalForm {
                 field(out, e.reason());
             }
         }
-        return out.toString();
     }
 
     /**

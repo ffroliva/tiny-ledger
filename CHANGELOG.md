@@ -1,6 +1,30 @@
 # Changelog — Keep a Changelog format
 ## [Unreleased]
+### Changed
+- **CI jobs overlap instead of queueing.** No job waits for `gate`, the integration containers start
+  together, image pulls overlap the build, and `sonar` analyses the classes `unit` compiled. The new
+  `image` job builds the container image once for every job that scans or runs it, and the ZAP API scan
+  has a job of its own that the required `zap` check waits for. No test or scan was removed.
+  `PipelineSpeedTest` holds each property (ADR 0003 §3).
+- **The `cp-kafka:8.4.1` advisory ceiling is 29** (was 28): CVE-2026-150246 in the RHEL base layer; no
+  newer image exists (EX-004).
+- **Tomcat follows Spring Boot again** (11.0.30; the override held it at 11.0.25), for CVE-2026-118028.
+  The expired Dependency-Check suppression for 11.0.24 is gone with it.
+- **Compose publishes Traefik on `127.0.0.1` only**, and the kind cluster its ingress ports likewise.
+  The fixture realm's admin console is no longer reachable from the network, and the stack starts on a
+  hosted runner that already holds `127.0.0.2:443`.
+- The pause between the audit consumer's retries is the property `ledger.audit.retry-interval`
+  (default unchanged, `1s`).
+- **PostgreSQL 18, and the backing-service images brought current.** Compose, the local-kind overlay and the Testcontainers base class run `postgres:18.7-alpine3.25` (was the floating `16-alpine`), `redis:8.6.10-alpine3.23` (was `7-alpine`), keycloak 26.8.4 and the collector 0.167.0; Traefik stays at v3.7.23 by digest: v3.8.3 measures the same three findings, so there is no security reason to move, and Renovate proposes the 3.8 line on its own. The Compose data volume now mounts `/var/lib/postgresql`, because the 18 image keeps its cluster in a version-named subdirectory; a volume written by 16 must be discarded or migrated with `pg_upgrade` (`docs/docker.md`). `SpecVersionTableTest` asserts the pins are patch-pinned tags of the spec row's major. Stage 11d ceilings are re-measured for the new pins.
 ### Added
+- **A dependency management policy and a register of accepted vulnerabilities** (`docs/security/dependency-management.md`): what is tracked and by what, service levels by severity, held decisions, and exceptions with an owner and a review date. `DependencyRegisterTest` fails when a review date has passed or a row is incomplete, so an exception cannot become permanent by neglect.
+- `PUT /api/v1/accounts/{accountUid}/asset-swaps/{swapUid}`: sell one asset and buy another inside one
+  account as a single `AssetSwapped` event, with realised P&L computed by the ledger from the consumed
+  lots (spec §7, §6.5, §2.5). New rejection `/errors/lot-id-conflict`, which an inbound asset transfer
+  reusing a held lot id now also raises. A swap above the large-movement threshold notifies.
+- Canonical form version 2 (spec §2.6): hashes the stream's tenant and encodes `AssetSwapped`. New Merkle
+  proofs are built from it and state `canonicalFormVersion: 2`; version 1 is unchanged, so proofs issued
+  earlier still verify.
 - Docs scaffold (spec §14 step 0).
 - Maven skeleton, module markers, Modulith verification, CI (spec §14 step 1).
 - Ledger domain, in-memory event store, balance projection, notification module (spec §14 step 2).
@@ -203,6 +227,9 @@
   `docs/agentic-workflow.md` deliberately stays — it is the readable account of how this was built.
 
 ### Security
+- **`PUT …/asset-transfers/{transferUid}` now requires `ledger:writer` in `full` mode.** It fell through to the
+  `ledger:reader` catch-all, so a reader-only token reached the write handler (ownership was still checked in the
+  application layer). The new `asset-swaps` endpoint is matched with it.
 - **Rate limiting (§6.1) exists.** Token buckets per principal and per IP, whichever is more
   restrictive; Bucket4j over Redis in `full`, Caffeine in `standalone`; `429` with `Retry-After` and
   the catalogued problem type. The per-IP backstop runs **ahead of authentication**, so a flood of
@@ -291,6 +318,9 @@
   work. The use case now runs in one transaction so the publication row is written with the event.
 
 ### Fixed
+- **Renovate and Dependabot now file their updates.** Renovate's configuration carried its own schedule window (`before 6am on monday`) in addition to the workflow cron, and GitHub starts the scheduled run hours after its cron time, so the run never fell inside the window and every image update stayed under "Awaiting Schedule". The window is removed, so the workflow cron is the only schedule. Dependabot's suppression of major versions is removed, so each major arrives as its own pull request. Renovate no longer proposes PostgreSQL 19; the line is held at 18 by a recorded decision.
+- The transaction feed reported every movement but a deposit as `OUT`, so an inbound asset transfer showed the
+  wrong direction. It now reports the direction the projection stored.
 - **HSTS was being sent while five documents said it was not** (#32). The claim was asserted against
   the terminator, where the header genuinely was never configured; the *application* sent it, because
   `SecurityConfig` had no `headers` configuration and `server.forward-headers-strategy=native` makes

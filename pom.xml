@@ -6,7 +6,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.2</version>
+    <version>4.2.1</version>
     <relativePath/>
   </parent>
   <groupId>com.ffroliva</groupId>
@@ -14,11 +14,11 @@
   <version>0.1.0-SNAPSHOT</version>
   <properties>
     <java.version>25</java.version>
-    <spring-modulith.version>2.1.2</spring-modulith.version>
+    <spring-modulith.version>2.2.0</spring-modulith.version>
     <testcontainers.version>1.21.4</testcontainers.version>
     <archunit.version>1.5.1</archunit.version>
     <cucumber.version>7.34.9</cucumber.version>
-    <openapi-generator.version>7.26.0</openapi-generator.version>
+    <openapi-generator.version>7.28.0</openapi-generator.version>
     <!-- AGENTS.md trap 4: surefire's failIfNoSpecifiedTests defaults to FALSE, so `-Dtest=Typo`
          matches nothing and the build exits 0 - a red step can "pass" having executed nothing, which
          this repository has already shipped once. Only applies when `-Dtest` is given, so full runs
@@ -50,38 +50,13 @@
          thing standing between the image and a green security job. -->
     <postgresql.version>42.7.13</postgresql.version>
 
-    <!-- OVERRIDES spring-boot-dependencies 4.1.0 (which manages tomcat.version at 11.0.22).
-         Surfaced by the first Dependency-Check run (#11, CI 31233407733), which failed with 22
-         CVEs at CVSS >= 7 across four libraries. This is the one with a clean, stable patch
-         upgrade, so it is taken:  11.0.22 -> 11.0.24.
-
-         THE OTHER THREE ARE DELIBERATELY NOT "FIXED", and the reasons differ:
-
-           netty-transport 4.2.15.Final  — next release is 5.0.0.Alpha2
-           kotlin-stdlib   2.3.21        — next release is 2.4.20-Beta2
-
-         Taking an alpha or a beta into a money path to quieten a scanner is a worse decision
-         than the finding it silences.
-
-           opentelemetry-semconv 1.41.1  — arrives transitively and is managed by NO Boot
-                                           property, so a <opentelemetry-semconv.version>
-                                           override would be SILENTLY IGNORED. It was written,
-                                           checked against Boot's BOM, found absent, and removed
-                                           rather than shipped as a line that does nothing.
-
-         The residue is RECORDED, not suppressed. See §12.1 stage 11b.
-
-         SECOND BUMP, 30 Aug 2026: 11.0.24 -> 11.0.25, and the reason is the same shape as the
-         first. Dependency-Check failed again with NINE CVEs at CVSS >= 7 against
-         tomcat-embed-core-11.0.24 alone (CVE-2026-65905 and CVE-2026-65637 at 9.8, CVE-2026-68525
-         and CVE-2026-65182 at 9.1, four at 8.1, two at 7.5). Nothing in this repository changed to
-         cause it: the CVEs were published after the pin, which is precisely the drift the gate
-         exists to catch, and it was already failing on `main` before this branch existed.
-
-         11.0.25 is the current release of the same patch line, so this is the same clean, stable
-         upgrade the first bump took rather than a version chosen to satisfy a scanner. The
-         measurement that matters is the next Dependency-Check run, not this comment. -->
-    <tomcat.version>11.0.25</tomcat.version>
+    <!-- OVERRIDES spring-boot-dependencies 4.1.2 (which manages kotlin.version at 2.3.21). The
+         jar arrives at runtime through okhttp-jvm, under the OpenTelemetry OTLP exporter.
+         Fixes CVE-2026-53914 (GHSA-r937-wjx7-w2jp), reported against 2.3.21 by Dependency-Check.
+         Maven Central now carries stable 2.4.21 (checked 2026-12-21), so the time-limited
+         suppression that stood in for the missing release is removed rather than renewed.
+         Remove this override once the Spring Boot BOM manages 2.4.21 or later. -->
+    <kotlin.version>2.4.21</kotlin.version>
 
     <sonar.host.url>https://sonarcloud.io</sonar.host.url>
     <sonar.organization>ffroliva-github</sonar.organization>
@@ -118,7 +93,7 @@
            status `fixed`: lz4-java 1.11.2 CVE-2026-106451 (fixed 1.11.4), snappy-java 1.1.10.7
            CVE-2026-108106 / CVE-2026-93451 (fixed 1.1.10.9). Fixed rather than suppressed, at the
            current release of each patch line. Drop when kafka-clients ships these itself. -->
-      <dependency><groupId>at.yawk.lz4</groupId><artifactId>lz4-java</artifactId><version>1.12.1</version></dependency>
+      <dependency><groupId>at.yawk.lz4</groupId><artifactId>lz4-java</artifactId><version>1.16.0</version></dependency>
       <dependency><groupId>org.xerial.snappy</groupId><artifactId>snappy-java</artifactId><version>1.1.10.12</version></dependency>
     </dependencies>
   </dependencyManagement>
@@ -163,9 +138,9 @@
          bucket4j-core alone runs the local, in-memory `standalone` bucket; the two redis artifacts
          add Bucket4jLettuce's distributed proxy for `full`, reusing the lettuce-core already on the
          classpath via spring-boot-starter-data-redis rather than adding a second Redis client. -->
-    <dependency><groupId>com.bucket4j</groupId><artifactId>bucket4j_jdk17-core</artifactId><version>8.21.0</version></dependency>
-    <dependency><groupId>com.bucket4j</groupId><artifactId>bucket4j_jdk17-redis-common</artifactId><version>8.21.0</version></dependency>
-    <dependency><groupId>com.bucket4j</groupId><artifactId>bucket4j_jdk17-lettuce</artifactId><version>8.21.0</version></dependency>
+    <dependency><groupId>com.bucket4j</groupId><artifactId>bucket4j_jdk17-core</artifactId><version>8.23.0</version></dependency>
+    <dependency><groupId>com.bucket4j</groupId><artifactId>bucket4j_jdk17-redis-common</artifactId><version>8.23.0</version></dependency>
+    <dependency><groupId>com.bucket4j</groupId><artifactId>bucket4j_jdk17-lettuce</artifactId><version>8.23.0</version></dependency>
     <!-- Spec §6.1: the bounded, expiring store backing standalone's per-key buckets — version
          supplied by spring-boot-starter-parent's dependency management, same as every other
          Boot-covered dependency in this file. -->
@@ -272,8 +247,8 @@
               keycloak:26.4, otel-collector:0.158.0, gitleaks by sha256. This is now consistent.
               Bumping means changing the digests deliberately, which is the point.
             -->
-            <builder>paketobuildpacks/builder-noble-java-tiny@sha256:974b67e0cd8cc9c43e0930cfebfd52b7002f206eb9898103f25ddb6155dcfca8</builder>
-            <runImage>paketobuildpacks/ubuntu-noble-run-tiny@sha256:b5aacecc8b049f54f683ff988db2ea0ae9a523873c12b15296ebbd39c6fb115a</runImage>
+            <builder>paketobuildpacks/builder-noble-java-tiny@sha256:04d4b4b09165191e456a0ee6f5388a75dc9474126da5cfab0224186098159ed5</builder>
+            <runImage>paketobuildpacks/ubuntu-noble-run-tiny@sha256:7e7ce140cc70c99291974eef8ac9b508442c3f8960a1b6a9e6ab9f487af36bab</runImage>
             <env>
               <!--
                 Spec v3.36 / #11. The CURRENT names — BP_JVM_CDS_ENABLED and
@@ -320,7 +295,7 @@
         </execution></executions>
       </plugin>
       <plugin>
-        <groupId>com.diffplug.spotless</groupId><artifactId>spotless-maven-plugin</artifactId><version>3.10.4</version>
+        <groupId>com.diffplug.spotless</groupId><artifactId>spotless-maven-plugin</artifactId><version>3.12.0</version>
         <configuration><java><palantirJavaFormat/></java></configuration>
         <executions><execution><goals><goal>check</goal></goals></execution></executions>
       </plugin>
@@ -355,7 +330,7 @@
       <plugin>
         <groupId>org.owasp</groupId>
         <artifactId>dependency-check-maven</artifactId>
-        <version>13.0.0</version>
+        <version>13.1.0</version>
         <configuration>
           <!-- THE GATE. The plugin's default is 11, which no CVSS score can reach — that is a
                reporter, not a gate, and shipping it would be the THIRD check here that cannot fail
@@ -501,7 +476,7 @@
             <!-- Newest available on Maven Central as of this task (checked via maven-metadata.xml;
                  the plan's suggested 1.20.4 is several releases behind). Confirmed it loads on
                  JDK 25: `./mvnw org.pitest:pitest-maven:help` succeeds. -->
-            <version>1.30.1</version>
+            <version>1.31.0</version>
             <dependencies>
               <dependency>
                 <groupId>org.pitest</groupId>

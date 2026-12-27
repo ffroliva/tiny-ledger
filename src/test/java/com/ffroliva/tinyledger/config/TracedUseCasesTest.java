@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ffroliva.tinyledger.ledger.application.error.ConcurrencyConflictException;
+import com.ffroliva.tinyledger.ledger.application.port.in.AssetSwap;
 import com.ffroliva.tinyledger.ledger.application.port.in.Deposit;
 import com.ffroliva.tinyledger.ledger.application.port.in.MovementResult;
 import com.ffroliva.tinyledger.ledger.application.port.in.Outcome;
 import com.ffroliva.tinyledger.ledger.application.port.in.RecordMovementUseCase;
+import com.ffroliva.tinyledger.ledger.application.port.in.SwapResult;
 import com.ffroliva.tinyledger.ledger.application.port.in.Withdraw;
+import com.ffroliva.tinyledger.ledger.domain.AssetClass;
 import com.ffroliva.tinyledger.ledger.domain.MovementType;
+import com.ffroliva.tinyledger.ledger.domain.Quantity;
 import com.ffroliva.tinyledger.shared.AccountId;
 import com.ffroliva.tinyledger.shared.Money;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -77,6 +81,37 @@ class TracedUseCasesTest {
                     .containsEntry("ledger.movement_type", "WITHDRAWAL")
                     .containsEntry("ledger.stream_version", "7");
             assertThat(span.getEndTimestamp()).isNotNull();
+        }
+
+        @Test
+        void aSwapIsTracedAndCountedLikeAnyOtherMovementAndTheAnswerIsPassedThrough() {
+            MovementResult answer = result(MovementType.ASSET_SWAP, Outcome.CREATED, null);
+            AssetSwap cmd = new AssetSwap(
+                    "alice",
+                    false,
+                    ACCOUNT,
+                    UUID.randomUUID(),
+                    Quantity.of("VOO", AssetClass.EQUITY_ETF, "1"),
+                    null,
+                    null,
+                    Quantity.of("SCHX", AssetClass.EQUITY_ETF, "1"),
+                    TEN_POUNDS,
+                    null,
+                    TEN_POUNDS,
+                    null);
+
+            SwapResult returned = traced(new StubMovements(answer)).swap(cmd);
+
+            assertThat(returned.movement()).isEqualTo(answer);
+            assertThat(tracer.onlySpan().getTags())
+                    .containsEntry("ledger.account_id", ACCOUNT.value().toString())
+                    .containsEntry("ledger.movement_type", "ASSET_SWAP");
+            assertThat(meters.get("ledger.movements")
+                            .tag("type", "ASSET_SWAP")
+                            .tag("outcome", "created")
+                            .counter()
+                            .count())
+                    .isEqualTo(1.0);
         }
 
         @Test
@@ -174,6 +209,11 @@ class TracedUseCasesTest {
         public MovementResult transferAsset(com.ffroliva.tinyledger.ledger.application.port.in.AssetTransfer cmd) {
             return answer;
         }
+
+        @Override
+        public SwapResult swap(AssetSwap cmd) {
+            return new SwapResult(answer, null);
+        }
     }
 
     private record ThrowingMovements(RuntimeException boom) implements RecordMovementUseCase {
@@ -189,6 +229,11 @@ class TracedUseCasesTest {
 
         @Override
         public MovementResult transferAsset(com.ffroliva.tinyledger.ledger.application.port.in.AssetTransfer cmd) {
+            throw boom;
+        }
+
+        @Override
+        public SwapResult swap(AssetSwap cmd) {
             throw boom;
         }
     }

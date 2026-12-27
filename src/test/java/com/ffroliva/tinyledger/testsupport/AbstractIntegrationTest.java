@@ -13,6 +13,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.ConfluentKafkaContainer;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
@@ -42,20 +43,21 @@ public abstract class AbstractIntegrationTest {
     public static final String ANY_UID = "11111111-1111-4111-8111-111111111111";
 
     public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
-                    DockerImageName.parse("postgres:16-alpine"))
+                    DockerImageName.parse("postgres:18.7-alpine3.25"))
             .withDatabaseName("tiny_ledger")
             .withUsername("ledger")
             .withPassword("ledger");
 
-    public static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:7-alpine"));
+    public static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:8.12.2-alpine3.23"));
 
     public static final ConfluentKafkaContainer KAFKA =
-            new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:8.4.0"));
+            new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:8.4.1"));
 
     public static final GenericContainer<?> KEYCLOAK = new GenericContainer<>(
-                    DockerImageName.parse("quay.io/keycloak/keycloak:26.8.1"))
+                    DockerImageName.parse("quay.io/keycloak/keycloak:26.8.4"))
             .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
             .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
+            .withEnv("JAVA_OPTS_APPEND", "-XX:TieredStopAtLevel=1") // a short-lived JVM: start faster, never optimise
             .withCopyFileToContainer(
                     MountableFile.forHostPath("docker/keycloak/realm-tiny-ledger.json"),
                     "/opt/keycloak/data/import/realm-tiny-ledger.json")
@@ -67,10 +69,9 @@ public abstract class AbstractIntegrationTest {
                     .withStartupTimeout(Duration.ofMinutes(3)));
 
     static {
-        POSTGRES.start();
-        REDIS.start();
-        KAFKA.start();
-        KEYCLOAK.start();
+        // Together, not one after another: none of the four depends on another, and serially they cost
+        // 49 s of the suite's 141 (run 51013234295).
+        Startables.deepStart(POSTGRES, REDIS, KAFKA, KEYCLOAK).join();
     }
 
     protected static String issuerUri() {
@@ -209,6 +210,11 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.data.redis.port", REDIS::getFirstMappedPort);
 
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        // All nine retries still run before a record is parked. At the production second each, the three
+        // dead-letter tests spent 27 s of the suite asleep.
+        registry.add("ledger.audit.retry-interval", () -> "50ms");
+        // Each retry also waits for the fetch already in flight, which the broker holds for this long.
+        registry.add("spring.kafka.consumer.fetch-max-wait", () -> "50ms");
 
         registry.add(
                 "spring.security.oauth2.resourceserver.jwt.issuer-uri",

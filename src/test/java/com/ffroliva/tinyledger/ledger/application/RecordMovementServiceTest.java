@@ -70,6 +70,32 @@ class RecordMovementServiceTest {
     }
 
     @Test
+    void aDepositReusingTheUidOfASwapIsAnIdempotencyConflict() {
+        service.deposit(new Deposit("alice", false, opened, UUID.randomUUID(), new Money(GBP, 1_000_000), null));
+        service.transferAsset(new AssetTransfer(
+                "alice",
+                false,
+                opened,
+                UUID.randomUUID(),
+                "IN",
+                Quantity.of("VOO", AssetClass.EQUITY_ETF, "10"),
+                new Money(GBP, 500_000),
+                "L1",
+                null,
+                null));
+        AssetSwapped swap =
+                SwapFixtures.swap(opened, 4, Instant.parse("2026-08-03T12:00:01Z"), GBP, 460_000, 450_000, 1_010_000);
+        store.append(opened, 3, List.of(swap));
+
+        Deposit reuse = new Deposit("alice", false, opened, swap.movementUid(), new Money(GBP, 1), null);
+
+        assertThatThrownBy(() -> service.deposit(reuse))
+                .isInstanceOf(IdempotencyConflictException.class)
+                .extracting("movementUid")
+                .isEqualTo(swap.movementUid());
+    }
+
+    @Test
     void foreignCallerIsRefusedBeforeAnyIdempotencyAnswer() {
         UUID uid = UUID.randomUUID();
         service.deposit(new Deposit("alice", false, opened, uid, new Money(GBP, 10_000), null));

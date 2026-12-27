@@ -53,7 +53,12 @@ class LedgerEventTypeTest {
         // shape is a NEW event type added alongside, never a new spelling of an existing one.
         assertThat(LedgerEventType.registered().keySet())
                 .containsExactlyInAnyOrder(
-                        "AccountOpened", "MoneyDeposited", "MoneyWithdrawn", "AssetTransferred", "MovementRejected");
+                        "AccountOpened",
+                        "MoneyDeposited",
+                        "MoneyWithdrawn",
+                        "AssetTransferred",
+                        "AssetSwapped",
+                        "MovementRejected");
     }
 
     @Test

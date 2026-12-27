@@ -96,21 +96,37 @@ final class TracedUseCases {
             return record(cmd.accountId().value().toString(), () -> delegate.transferAsset(cmd));
         }
 
+        @Override
+        public com.ffroliva.tinyledger.ledger.application.port.in.SwapResult swap(
+                com.ffroliva.tinyledger.ledger.application.port.in.AssetSwap cmd) {
+            return record(
+                    cmd.accountId().value().toString(),
+                    () -> delegate.swap(cmd),
+                    com.ffroliva.tinyledger.ledger.application.port.in.SwapResult::movement);
+        }
+
         private MovementResult record(String accountId, Supplier<MovementResult> call) {
+            return record(accountId, call, java.util.function.Function.identity());
+        }
+
+        /** {@code summary} reads the movement out of an answer that carries more than a movement. */
+        private <T> T record(
+                String accountId, Supplier<T> call, java.util.function.Function<T, MovementResult> summary) {
             Span span = tracer.nextSpan().name("ledger.record-movement").start();
             // Tagged before the call, not after: if the delegate throws, this is the one attribute
             // that says WHICH account the failure was about, and a span tagged only on the happy
             // path is missing exactly when it is needed.
             span.tag("ledger.account_id", accountId);
             try (Tracer.SpanInScope ignored = tracer.withSpan(span)) {
-                MovementResult result = call.get();
+                T answer = call.get();
+                MovementResult result = summary.apply(answer);
                 span.tag("ledger.movement_type", result.type().name());
                 span.tag("ledger.stream_version", Long.toString(result.version()));
                 if (result.rejectionReason() != null) {
                     span.tag("ledger.rejection_reason", result.rejectionReason());
                 }
                 count(result.type().name(), result.outcome().name().toLowerCase(Locale.ROOT), reasonOf(result));
-                return result;
+                return answer;
             } catch (ConcurrencyConflictException e) {
                 // Its own outcome rather than folded into an error rate: §6.6 asks for a
                 // concurrency-conflict rate by name, and a conflict is an ordinary, expected outcome

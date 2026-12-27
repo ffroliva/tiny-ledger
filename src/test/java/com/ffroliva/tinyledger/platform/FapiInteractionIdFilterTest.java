@@ -29,11 +29,14 @@ class FapiInteractionIdFilterTest {
 
     @Test
     void aNewlineBearingValueIsReplacedNotEchoed() throws Exception {
-        String forged = "abc\nWARN  forged log line";
+        // "zzz" is not a hex digit, so it cannot appear in the replacement UUID by chance. The
+        // marker used to be "abc", which is valid hex: about one random UUID in 140 contains it,
+        // and this assertion then failed with no change to the code.
+        String forged = "zzz\nWARN  forged log line";
         assertThat(echoed(forged))
                 .doesNotContain("\n")
                 .isNotEqualTo(forged)
-                .doesNotContain("abc")
+                .doesNotContain("zzz")
                 .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     }
 

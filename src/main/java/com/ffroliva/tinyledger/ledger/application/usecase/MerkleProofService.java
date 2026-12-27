@@ -53,7 +53,7 @@ public class MerkleProofService implements QueryMerkleProofUseCase {
         List<String> eventHashes = new ArrayList<>(history.size());
         String previous = ReasonTraceHash.GENESIS_PREVIOUS;
         for (LedgerEvent event : history) {
-            previous = ReasonTraceHash.chain(previous, EventCanonicalForm.of(event))
+            previous = ReasonTraceHash.chain(previous, EventCanonicalForm.ofV2(event, account.tenantId()))
                     .value();
             eventHashes.add(previous);
         }
@@ -76,6 +76,6 @@ public class MerkleProofService implements QueryMerkleProofUseCase {
                 eventHashes.size(),
                 latestEventProof,
                 verified,
-                EventCanonicalForm.V1);
+                EventCanonicalForm.V2);
     }
 }

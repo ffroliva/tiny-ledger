@@ -106,6 +106,20 @@ public class InMemoryBalanceProjection implements BalanceProjectionPort {
                                 e.occurredAt(),
                                 e.reference()),
                         e.version());
+            case AssetSwapped e ->
+                settle(
+                        new TransactionView(
+                                e.movementUid(),
+                                e.accountId(),
+                                MovementType.ASSET_SWAP,
+                                e.netCash().isNegative() ? TransactionView.OUT : TransactionView.IN,
+                                e.cashMoved(),
+                                e.balanceAfter(),
+                                TransactionView.SETTLED,
+                                e.occurredAt(),
+                                e.occurredAt(),
+                                e.reference()),
+                        e.version());
             // moves no money and never reaches the feed — the raw stream is the auditor's view.
             // The staleness markers still advance so a reader can tell the projection consumed it.
             case MovementRejected e ->

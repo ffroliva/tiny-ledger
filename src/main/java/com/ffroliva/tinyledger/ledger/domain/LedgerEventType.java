@@ -25,6 +25,7 @@ public final class LedgerEventType {
             MoneyDeposited.TYPE, MoneyDeposited.class,
             MoneyWithdrawn.TYPE, MoneyWithdrawn.class,
             AssetTransferred.TYPE, AssetTransferred.class,
+            AssetSwapped.TYPE, AssetSwapped.class,
             MovementRejected.TYPE, MovementRejected.class);
 
     private LedgerEventType() {}
