@@ -318,6 +318,10 @@
   work. The use case now runs in one transaction so the publication row is written with the event.
 
 ### Fixed
+- **A repeated asset swap or asset transfer answers 200 with the original body on Postgres** (§6.3). Their
+  events were stored without the movement uid, so a repeat was decided again: refused with a 422, or, for an
+  outbound transfer with enough shares left, booked a second time. Rows written before this fix keep no uid
+  and a repeat of those requests is still decided again.
 - **Renovate and Dependabot now file their updates.** Renovate's configuration carried its own schedule window (`before 6am on monday`) in addition to the workflow cron, and GitHub starts the scheduled run hours after its cron time, so the run never fell inside the window and every image update stayed under "Awaiting Schedule". The window is removed, so the workflow cron is the only schedule. Dependabot's suppression of major versions is removed, so each major arrives as its own pull request. Renovate no longer proposes PostgreSQL 19; the line is held at 18 by a recorded decision.
 - The transaction feed reported every movement but a deposit as `OUT`, so an inbound asset transfer showed the
   wrong direction. It now reports the direction the projection stored.

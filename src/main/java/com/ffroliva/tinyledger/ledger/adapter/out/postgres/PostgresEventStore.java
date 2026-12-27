@@ -6,10 +6,7 @@ import com.ffroliva.tinyledger.ledger.application.port.out.EventPage;
 import com.ffroliva.tinyledger.ledger.application.port.out.EventStorePort;
 import com.ffroliva.tinyledger.ledger.domain.LedgerEvent;
 import com.ffroliva.tinyledger.ledger.domain.LedgerEventType;
-import com.ffroliva.tinyledger.ledger.domain.MoneyDeposited;
-import com.ffroliva.tinyledger.ledger.domain.MoneyWithdrawn;
 import com.ffroliva.tinyledger.ledger.domain.MovementEvent;
-import com.ffroliva.tinyledger.ledger.domain.MovementRejected;
 import com.ffroliva.tinyledger.shared.AccountId;
 import java.sql.Timestamp;
 import java.util.List;
@@ -40,10 +37,7 @@ public class PostgresEventStore implements EventStorePort {
     }
 
     private static UUID clientMovementUidOf(LedgerEvent event) {
-        if (event instanceof MoneyDeposited d) return d.movementUid();
-        if (event instanceof MoneyWithdrawn w) return w.movementUid();
-        if (event instanceof MovementRejected r) return r.movementUid();
-        return null;
+        return event instanceof MovementEvent m ? m.movementUid() : null;
     }
 
     /**

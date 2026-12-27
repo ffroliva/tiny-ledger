@@ -100,7 +100,8 @@ public abstract class AbstractIntegrationTest {
      * {@code AuditLagIT} (E9's account and its one deposit). {@code mallory} is next at 4 in
      * {@code SecurityConfigIT} (her own account, the deposit into it, and the cross-account deposit and
      * withdrawal she is refused — a refused write still charges the bucket, the limiter runs ahead of
-     * authorisation), then {@code carol} at 3 in {@code RoleAuthorizationIT} and {@code trent} at 2.
+     * authorisation) and at <b>20</b> more in {@code AssetReplayIT}, then {@code carol} at 3 in
+     * {@code RoleAuthorizationIT} and {@code trent} at 2.
      * {@code LOWERED_WRITE_LIMIT} stays comfortably above all of them so
      * {@code RateLimitIT} is the only test that ever reaches it — {@code bob} is simply the one
      * fixture user no other test's write call touches at all.
