@@ -203,7 +203,9 @@ public class FullAdapterConfig {
      */
     @Bean
     public DefaultErrorHandler auditListenerErrorHandler(
-            ProducerFactory<?, ?> producerFactory, MeterRegistry meterRegistry) {
+            ProducerFactory<?, ?> producerFactory,
+            MeterRegistry meterRegistry,
+            @Value("${ledger.audit.retry-interval}") Duration retryInterval) {
         KafkaTemplate<String, String> deadLetters = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(
                 producerFactory.getConfigurationProperties(), new StringSerializer(), new StringSerializer()));
         // The destination is named rather than left to the default, which is `<topic>-dlt` in Spring
@@ -233,7 +235,7 @@ public class FullAdapterConfig {
                     deadLettered.increment();
                     recoverer.accept(consumed, exception);
                 },
-                new FixedBackOff(1_000L, 9));
+                new FixedBackOff(retryInterval.toMillis(), 9));
     }
 
     /**

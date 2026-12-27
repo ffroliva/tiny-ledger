@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The pipeline, fenced the way {@link HexagonalRulesTest} fences the packages.
  *
- * <p>{@code ci.yml} is 1031 lines that run eleven jobs, hold {@code SONAR_TOKEN} and
+ * <p>{@code ci.yml} is over a thousand lines that run thirteen jobs, hold {@code SONAR_TOKEN} and
  * {@code NVD_API_KEY}, and call five third-party actions — and until this test it was the one
  * surface here with no gate behind it. It had drifted accordingly: no {@code permissions:} block at
  * all, so every job ran on the repository's default {@code GITHUB_TOKEN} scopes; one

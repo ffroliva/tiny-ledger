@@ -1,6 +1,20 @@
 # Changelog — Keep a Changelog format
 ## [Unreleased]
 ### Changed
+- **CI jobs overlap instead of queueing.** No job waits for `gate`, the integration containers start
+  together, image pulls overlap the build, and `sonar` analyses the classes `unit` compiled. The new
+  `image` job builds the container image once for every job that scans or runs it, and the ZAP API scan
+  has a job of its own that the required `zap` check waits for. No test or scan was removed.
+  `PipelineSpeedTest` holds each property (ADR 0003 §3).
+- **The `cp-kafka:8.4.1` advisory ceiling is 29** (was 28): CVE-2026-150246 in the RHEL base layer; no
+  newer image exists (EX-004).
+- **Tomcat follows Spring Boot again** (11.0.30; the override held it at 11.0.25), for CVE-2026-118028.
+  The expired Dependency-Check suppression for 11.0.24 is gone with it.
+- **Compose publishes Traefik on `127.0.0.1` only**, and the kind cluster its ingress ports likewise.
+  The fixture realm's admin console is no longer reachable from the network, and the stack starts on a
+  hosted runner that already holds `127.0.0.2:443`.
+- The pause between the audit consumer's retries is the property `ledger.audit.retry-interval`
+  (default unchanged, `1s`).
 - **PostgreSQL 18, and the backing-service images brought current.** Compose, the local-kind overlay and the Testcontainers base class run `postgres:18.7-alpine3.25` (was the floating `16-alpine`), `redis:8.6.10-alpine3.23` (was `7-alpine`), keycloak 26.8.4 and the collector 0.167.0; Traefik stays at v3.7.23 by digest: v3.8.3 measures the same three findings, so there is no security reason to move, and Renovate proposes the 3.8 line on its own. The Compose data volume now mounts `/var/lib/postgresql`, because the 18 image keeps its cluster in a version-named subdirectory; a volume written by 16 must be discarded or migrated with `pg_upgrade` (`docs/docker.md`). `SpecVersionTableTest` asserts the pins are patch-pinned tags of the spec row's major. Stage 11d ceilings are re-measured for the new pins.
 ### Added
 - **A dependency management policy and a register of accepted vulnerabilities** (`docs/security/dependency-management.md`): what is tracked and by what, service levels by severity, held decisions, and exceptions with an owner and a review date. `DependencyRegisterTest` fails when a review date has passed or a row is incomplete, so an exception cannot become permanent by neglect.
