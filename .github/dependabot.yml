@@ -56,7 +56,7 @@ updates:
         # deleted stage 6, and Sonar before -Dsonar.qualitygate.wait=true). Reviewing that inside a
         # four-action diff is how it goes unnoticed.
         #
-        # Measured next door, not hypothesised: the same unrestricted group in ffroliva/agentic-wealth
+        # Measured, not hypothesised: an unrestricted group
         # delivered three majors in one PR, including gitleaks-action v2 -> v3.0.0 — a SECRET SCANNER
         # major batched with two routine bumps. It happened to be fine; that run was checked by hand.
         # "We looked this time" is not a process.
