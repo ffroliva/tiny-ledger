@@ -53,8 +53,14 @@
     "**/__fixtures__/**",
   ],
 
-  // Matching Dependabot's cadence rather than inventing a second rhythm.
-  schedule: ["before 6am on monday"],
+  // NO `schedule` HERE, and that is a decision rather than an omission. The cadence is the
+  // workflow's cron (`41 5 * * 1`, weekly). This file used to ALSO carry
+  // `schedule: ["before 6am on monday"]`, and the two never overlapped: GitHub starts a scheduled
+  // run hours after its cron time (13:30, 17:31, 23:23 UTC on recent Mondays, never before 06:00),
+  // so Renovate ran every week, saw every update, and filed none: all seven image updates sat in
+  // the Dependency Dashboard under "Awaiting Schedule" while the images drifted from 16 to 19 and
+  // the Trivy ceilings were re-pinned upward to absorb it. Two clocks that must agree will not;
+  // one clock cannot disagree with itself. A week's updates are filed when the weekly run happens.
   prConcurrentLimit: 5,
   timezone: "Europe/London",
 
@@ -145,6 +151,16 @@
       matchUpdateTypes: ["major"],
       groupName: "{{{depName}}} image (MAJOR)",
       groupSlug: "{{{depNameSanitized}}}-image-major",
+    },
+    {
+      // POSTGRES STAYS ON 18 until a human moves it. 19 is already published and Renovate would
+      // propose it, but a database major is a change-control decision (on-disk format, extension
+      // compatibility, the production RDS and Azure engines in deploy/terraform that this repository
+      // does NOT bump through an image tag). Minor and patch updates inside 18 still flow.
+      // The entry that records this decision is in docs/security/dependency-management.md.
+      matchDatasources: ["docker"],
+      matchPackageNames: ["postgres"],
+      allowedVersions: "/^18(\\.|-|$)/",
     },
     {
       // The buildpack images are digest-only, so every update is a digest update. Kept separate

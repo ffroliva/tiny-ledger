@@ -85,15 +85,16 @@ class SpecVersionTableTest {
 
     @Test
     void postgresRowMatchesBothImagePins() {
-        // The row's own note is the claim under test: "postgres:16-alpine in BOTH
-        // docker/docker-compose.yml and AbstractIntegrationTest, so Compose and the ITs
-        // exercise one version". Two pins, one row, and nothing kept them together.
-        String expected = specRow("PostgreSQL") + "-alpine";
+        // The row states the MAJOR ("18") and both image pins are patch-pinned tags of that major
+        // (e.g. "18.7-alpine3.25"), so a patch bump never needs a spec edit and a major bump cannot
+        // skip one. Two pins, one row, and nothing else kept them together.
+        String major = specRow("PostgreSQL");
+        String pinned = "^" + java.util.regex.Pattern.quote(major) + "(\\.\\d+)?-alpine[\\w.]*$";
         assertThat(capture(COMPOSE, "image: postgres:([\\w.-]+)"))
                 .as("§1.5 PostgreSQL row vs the Compose image")
-                .isEqualTo(expected);
+                .matches(pinned);
         assertThat(capture(IT_BASE, "\"postgres:([\\w.-]+)\""))
                 .as("§1.5 PostgreSQL row vs the AbstractIntegrationTest image")
-                .isEqualTo(expected);
+                .matches(pinned);
     }
 }

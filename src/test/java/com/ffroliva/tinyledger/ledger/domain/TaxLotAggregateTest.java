@@ -289,4 +289,22 @@ class TaxLotAggregateTest {
                 .isEqualTo("L2");
         assertThat(selection.remaining()).hasSize(2);
     }
+
+    @Test // legacy histories may hold two lots under one id; the acquisition time still tells them apart
+    void consumeTakesThePieceFromTheLotItWasCutFromWhenTwoLotsShareAnId() {
+        Currency usd = Currency.getInstance("USD");
+        Instant first = Instant.parse("2026-01-01T00:00:00Z");
+        Instant second = Instant.parse("2026-02-01T00:00:00Z");
+        TaxLotAggregate book = TaxLotAggregate.of("VOO", AssetClass.EQUITY_ETF, usd);
+        book.acquire(new TaxLot("X", Quantity.of("VOO", AssetClass.EQUITY_ETF, "10"), new Money(usd, 1_000), first));
+        book.acquire(new TaxLot("X", Quantity.of("VOO", AssetClass.EQUITY_ETF, "5"), new Money(usd, 900), second));
+
+        book.consume(
+                List.of(new TaxLot("X", Quantity.of("VOO", AssetClass.EQUITY_ETF, "5"), new Money(usd, 900), second)));
+
+        assertThat(book.lots()).singleElement().satisfies(lot -> {
+            assertThat(lot.acquiredAt()).isEqualTo(first);
+            assertThat(lot.remaining().toDecimal()).isEqualByComparingTo("10");
+        });
+    }
 }

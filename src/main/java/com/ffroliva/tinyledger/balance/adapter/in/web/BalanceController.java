@@ -16,7 +16,6 @@ import com.ffroliva.tinyledger.balance.application.port.in.QueryAccountsUseCase;
 import com.ffroliva.tinyledger.balance.application.port.in.QueryBalanceUseCase;
 import com.ffroliva.tinyledger.balance.application.port.in.QueryHistoryUseCase;
 import com.ffroliva.tinyledger.balance.application.port.in.TransactionView;
-import com.ffroliva.tinyledger.ledger.domain.MovementType;
 import com.ffroliva.tinyledger.platform.CallerPrincipal;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -163,17 +162,13 @@ public class BalanceController implements BalanceApi {
                         view.transactionUid(),
                         view.accountId().value(),
                         Transaction.TypeEnum.fromValue(view.type().name()),
-                        Transaction.DirectionEnum.fromValue(direction(view.type())),
+                        Transaction.DirectionEnum.fromValue(view.direction()),
                         money(view.amount()),
                         money(view.balanceAfter()),
                         Transaction.StatusEnum.fromValue(view.status()),
                         at(view.transactionTime()),
                         at(view.settlementTime()))
                 .reference(view.reference());
-    }
-
-    private static String direction(MovementType type) {
-        return type == MovementType.DEPOSIT ? TransactionView.IN : TransactionView.OUT;
     }
 
     private static Money money(com.ffroliva.tinyledger.shared.Money money) {

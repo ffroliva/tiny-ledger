@@ -33,6 +33,13 @@ public class NotificationRules {
             case com.ffroliva.tinyledger.ledger.domain.AssetTransferred a
             when isLarge(a.costBasis().minorUnits()) ->
                 Optional.of(notify(a.movementUid(), a, "LARGE_MOVEMENT", a.costBasis()));
+            case com.ffroliva.tinyledger.ledger.domain.AssetSwapped s
+            when isLarge(Math.max(s.proceeds().minorUnits(), s.purchaseCost().minorUnits())) ->
+                Optional.of(notify(
+                        s.movementUid(),
+                        s,
+                        "LARGE_MOVEMENT",
+                        s.proceeds().minorUnits() >= s.purchaseCost().minorUnits() ? s.proceeds() : s.purchaseCost()));
             case AccountOpened _ -> Optional.empty();
             default -> Optional.empty();
         };

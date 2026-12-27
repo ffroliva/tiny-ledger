@@ -326,9 +326,8 @@ class KafkaAuditModuleIT extends AbstractIntegrationTest {
     @Test
     void aRecordWhoseActorHeaderDisagreesWithItsPayloadIsParkedOnTheDlt() throws Exception {
         // §6.6 / §14 step 9 part 2: the same event must also move `ledger.audit.dead_lettered`.
-        // Asserted here rather than in an IT of its own because the ten seconds of retry backoff this
-        // test already waits out is the entire cost of manufacturing a dead letter — a second class
-        // would pay it twice for one extra assertion.
+        // Asserted here rather than in an IT of its own: this test already manufactures a dead letter,
+        // and a second class would do it twice for one extra assertion.
         double deadLetteredBefore = deadLetteredCount();
         String key = UUID.randomUUID().toString();
         List<Header> headers = List.of(

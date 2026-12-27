@@ -175,6 +175,18 @@ class BalanceProjectorTest {
     }
 
     @Test
+    void cacheEvictedOnASwapBecauseItMovesCash() {
+        projector.on(opened(account, "alice"));
+        projector.on(deposit(account, 2, 10_000, 10_000, T0.plusSeconds(1)));
+        cache.put(account, new BalanceView(account, new Money(GBP, 10_000), T0.plusSeconds(1), 2));
+        assertThat(cache.get(account)).isPresent();
+
+        projector.on(SwapFixtures.swap(account, 3, T0.plusSeconds(2), GBP, 460_000, 450_000, 20_000));
+
+        assertThat(cache.get(account)).isEmpty();
+    }
+
+    @Test
     void mapCacheExpiresByTtl() {
         cache.put(account, new BalanceView(account, ZERO, T0, 1));
         assertThat(cache.get(account)).isPresent();

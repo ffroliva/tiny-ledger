@@ -9,7 +9,10 @@ import com.ffroliva.tinyledger.balance.application.port.in.HistoryQuery;
 import com.ffroliva.tinyledger.balance.application.port.in.TransactionView;
 import com.ffroliva.tinyledger.balance.application.port.out.BalanceProjectionPort;
 import com.ffroliva.tinyledger.ledger.domain.AccountOpened;
+import com.ffroliva.tinyledger.ledger.domain.AssetSwapped;
 import com.ffroliva.tinyledger.ledger.domain.MoneyDeposited;
+import com.ffroliva.tinyledger.ledger.domain.MovementType;
+import com.ffroliva.tinyledger.ledger.domain.SwapFixtures;
 import com.ffroliva.tinyledger.shared.AccountId;
 import com.ffroliva.tinyledger.shared.Money;
 import java.time.Instant;
@@ -81,6 +84,45 @@ public interface BalanceProjectionContract {
                         .history(id, new HistoryQuery(null, 10, null, null))
                         .transactions())
                 .hasSize(1);
+    }
+
+    /**
+     * A swap moves cash by proceeds minus purchase cost and nothing else, and the feed shows it once, as
+     * the cash that actually moved: here the sale returned 460,000 and the purchase cost 470,000, so 10,000
+     * left the account. Both adapters must agree on the figure, the direction and the new balance.
+     */
+    @Test
+    default void aSwapSettlesTheNetCashAndShowsOneFeedRow() {
+        AccountId id = AccountId.random();
+        projection().apply(new AccountOpened(id, 1, T0, "alice", "ACC-001", GBP, null));
+        projection()
+                .apply(new MoneyDeposited(
+                        id,
+                        2,
+                        T0.plusSeconds(60),
+                        UUID.randomUUID(),
+                        Money.of("GBP", 1_000_000),
+                        "funding",
+                        Money.of("GBP", 1_000_000),
+                        null));
+        AssetSwapped swap = SwapFixtures.swap(id, 3, T0.plusSeconds(120), GBP, 460_000, 470_000, 990_000);
+
+        projection().apply(swap);
+        projection().apply(swap); // redelivery must not double count
+
+        BalanceView balance = projection().balance(id).orElseThrow();
+        assertThat(balance.amount()).isEqualTo(Money.of("GBP", 990_000));
+        assertThat(balance.streamVersion()).isEqualTo(3);
+        List<TransactionView> rows =
+                projection().history(id, new HistoryQuery(null, 10, null, null)).transactions().stream()
+                        .filter(t -> t.type() == MovementType.ASSET_SWAP)
+                        .toList();
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.transactionUid()).isEqualTo(swap.movementUid());
+            assertThat(row.direction()).isEqualTo(TransactionView.OUT);
+            assertThat(row.amount()).isEqualTo(Money.of("GBP", 10_000));
+            assertThat(row.balanceAfter()).isEqualTo(Money.of("GBP", 990_000));
+        });
     }
 
     /** Ownership is enforced above this port too, but an adapter that ignored it would leak account lists. */

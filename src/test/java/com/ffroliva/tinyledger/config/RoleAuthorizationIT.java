@@ -102,6 +102,30 @@ class RoleAuthorizationIT extends AbstractIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void aReaderMayNotTransferAssets() throws Exception {
+        mockMvc.perform(put("/api/v1/accounts/" + ANY_UID + "/asset-transfers/" + UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, bearer("carol"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"direction":"IN","assetSymbol":"VOO","assetClass":"EQUITY_ETF","quantity":"1",
+                                 "costBasis":{"currency":"GBP","minorUnits":100}}"""))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aReaderMayNotSwapAssets() throws Exception {
+        mockMvc.perform(put("/api/v1/accounts/" + ANY_UID + "/asset-swaps/" + UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, bearer("carol"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sold":{"assetSymbol":"VOO","assetClass":"EQUITY_ETF","quantity":"1"},
+                                 "bought":{"assetSymbol":"SCHX","assetClass":"EQUITY_ETF","quantity":"1",
+                                           "cost":{"currency":"GBP","minorUnits":100}},
+                                 "proceeds":{"currency":"GBP","minorUnits":100}}"""))
+                .andExpect(status().isForbidden());
+    }
+
     @Test // N8: auditors observe, never mutate
     void anAuditorMayNotMoveMoney() throws Exception {
         mockMvc.perform(put("/api/v1/accounts/" + ANY_UID + "/deposits/" + UUID.randomUUID())

@@ -9,12 +9,19 @@ import com.ffroliva.tinyledger.ledger.application.error.OwnershipException;
 import com.ffroliva.tinyledger.ledger.application.port.in.QueryMerkleProofUseCase.MerkleProof;
 import com.ffroliva.tinyledger.ledger.application.usecase.MerkleProofService;
 import com.ffroliva.tinyledger.ledger.domain.AccountOpened;
+import com.ffroliva.tinyledger.ledger.domain.AssetClass;
+import com.ffroliva.tinyledger.ledger.domain.AssetTransferred;
 import com.ffroliva.tinyledger.ledger.domain.EventCanonicalForm;
 import com.ffroliva.tinyledger.ledger.domain.LedgerEvent;
 import com.ffroliva.tinyledger.ledger.domain.MerkleTree;
 import com.ffroliva.tinyledger.ledger.domain.MoneyDeposited;
+import com.ffroliva.tinyledger.ledger.domain.Quantity;
+import com.ffroliva.tinyledger.ledger.domain.ReasonTraceHash;
+import com.ffroliva.tinyledger.ledger.domain.SwapFixtures;
+import com.ffroliva.tinyledger.ledger.domain.TaxLot;
 import com.ffroliva.tinyledger.shared.AccountId;
 import com.ffroliva.tinyledger.shared.Money;
+import com.ffroliva.tinyledger.shared.TenantId;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Currency;
@@ -166,6 +173,88 @@ class MerkleProofServiceTest {
 
         MerkleProof proof = service.merkleProof("alice", id);
 
-        assertThat(proof.canonicalFormVersion()).isEqualTo(EventCanonicalForm.V1);
+        assertThat(proof.canonicalFormVersion()).isEqualTo(EventCanonicalForm.V2);
+    }
+
+    @Test
+    void aNewProofIsTheChainOfVersion2PreimagesIncludingTheStreamTenant() {
+        AccountId id = AccountId.random();
+        TenantId tenant = TenantId.of("t-1");
+        List<LedgerEvent> stream = events(id, now, 2, -1);
+        stream.set(0, new AccountOpened(id, 1, now, "alice", "ACC-001", GBP, tenant));
+        store.append(id, 0, stream);
+
+        MerkleProof proof = service.merkleProof("alice", id);
+
+        String previous = ReasonTraceHash.GENESIS_PREVIOUS;
+        for (int i = 0; i < stream.size(); i++) {
+            previous = ReasonTraceHash.chain(previous, EventCanonicalForm.ofV2(stream.get(i), tenant))
+                    .value();
+            assertThat(proof.eventHashes().get(i)).isEqualTo(previous);
+        }
+    }
+
+    @Test
+    void theTenantIsPartOfTheRootSoTheSameEventsUnderAnotherTenantProveDifferently() {
+        AccountId id = AccountId.random();
+
+        assertThat(rootUnderTenant(id, TenantId.of("t-1")))
+                .isNotEqualTo(rootUnderTenant(id, TenantId.of("t-2")))
+                .isNotEqualTo(rootUnderTenant(id, null));
+    }
+
+    private String rootUnderTenant(AccountId id, TenantId tenant) {
+        InMemoryEventStore isolated = new InMemoryEventStore();
+        List<LedgerEvent> stream = events(id, now, 1, -1);
+        stream.set(0, new AccountOpened(id, 1, now, "alice", "ACC-001", GBP, tenant));
+        isolated.append(id, 0, stream);
+        return new MerkleProofService(isolated).merkleProof("alice", id).merkleRoot();
+    }
+
+    @Test
+    void aStreamHoldingASwapCanBeProvedAndTheProofVerifies() {
+        AccountId id = AccountId.random();
+        List<LedgerEvent> stream = events(id, now, 1, -1);
+        // the swap sells lot L1, so the account must hold it first, or rehydrating the stream fails
+        Quantity voo = Quantity.of("VOO", AssetClass.EQUITY_ETF, "10");
+        Money basis = new Money(GBP, 500_000);
+        stream.add(new AssetTransferred(
+                id,
+                3,
+                now.plusSeconds(8),
+                UUID.randomUUID(),
+                voo,
+                basis,
+                List.of(new TaxLot("L1", voo, basis, now.plusSeconds(8))),
+                null,
+                "seed",
+                new Money(GBP, 1),
+                "alice"));
+        stream.add(SwapFixtures.swap(id, 4, now.plusSeconds(9), GBP, 460_000, 470_000, 990_000));
+        store.append(id, 0, stream);
+
+        MerkleProof proof = service.merkleProof("alice", id);
+
+        assertThat(proof.leafCount()).isEqualTo(4);
+        assertThat(proof.verified()).isTrue();
+        assertThat(proof.canonicalFormVersion()).isEqualTo(EventCanonicalForm.V2);
+    }
+
+    @Test
+    void aProofIssuedUnderVersion1StillVerifiesBecauseVerificationNeverRecomputesThePreimage() {
+        // A proof issued before V2 is the artefact: hashes, root and path. MerkleTree.verify reads only
+        // those, so retiring V1 from new proofs cannot invalidate one already in a verifier's hands.
+        List<String> v1Hashes = new ArrayList<>();
+        String previous = ReasonTraceHash.GENESIS_PREVIOUS;
+        for (LedgerEvent event : events(AccountId.random(), now, 3, -1)) {
+            previous = ReasonTraceHash.chain(previous, EventCanonicalForm.of(event))
+                    .value();
+            v1Hashes.add(previous);
+        }
+        MerkleTree tree = MerkleTree.of(v1Hashes);
+        int latest = v1Hashes.size() - 1;
+
+        assertThat(MerkleTree.verify(v1Hashes.get(latest), tree.proof(latest), tree.root(), latest, v1Hashes.size()))
+                .isTrue();
     }
 }

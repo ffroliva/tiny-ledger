@@ -27,6 +27,7 @@ public class BalanceProjector {
             case MoneyDeposited d -> cache.evict(d.accountId());
             case MoneyWithdrawn w -> cache.evict(w.accountId());
             case com.ffroliva.tinyledger.ledger.domain.AssetTransferred a -> cache.evict(a.accountId());
+            case com.ffroliva.tinyledger.ledger.domain.AssetSwapped s -> cache.evict(s.accountId());
             default -> {
                 /* AccountOpened has nothing to invalidate; MovementRejected moves no money */
             }
