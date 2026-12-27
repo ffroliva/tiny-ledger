@@ -12,6 +12,7 @@ import com.ffroliva.tinyledger.ledger.domain.AssetTransferred;
 import com.ffroliva.tinyledger.ledger.domain.MoneyDeposited;
 import com.ffroliva.tinyledger.ledger.domain.MovementEvent;
 import com.ffroliva.tinyledger.ledger.domain.Quantity;
+import com.ffroliva.tinyledger.ledger.domain.SwapFixtures;
 import com.ffroliva.tinyledger.ledger.domain.TaxLot;
 import com.ffroliva.tinyledger.ledger.domain.TaxLotSelector;
 import com.ffroliva.tinyledger.shared.AccountId;
@@ -69,6 +70,14 @@ class PostgresEventStoreMovementUidTest {
                 "alice");
 
         assertThat(uidWrittenFor(id, transfer)).isEqualTo(uid);
+    }
+
+    @Test
+    void anAssetSwapWritesItsMovementUidToTheClientMovementUidColumn() {
+        AccountId id = AccountId.random();
+        MovementEvent swap = SwapFixtures.swap(id, 2, NOW, GBP, 460_000, 470_000, 990_000);
+
+        assertThat(uidWrittenFor(id, swap)).isEqualTo(swap.movementUid());
     }
 
     /** The last bind argument of the INSERT is {@code client_movement_uid}. */

@@ -93,6 +93,16 @@ public interface EventStoreContract {
     }
 
     @Test
+    default void anAssetSwapIsFoundByItsMovementUid() {
+        EventStorePort store = store();
+        AccountId id = newStream(store);
+        AssetSwapped swap = SwapFixtures.swap(id, 2, T, GBP, 460_000, 470_000, 990_000);
+        store.append(id, 1, List.of(swap));
+
+        assertThat(store.findByMovementUid(swap.movementUid())).contains(swap);
+    }
+
+    @Test
     default void concurrentAppendsYieldExactlyOneWinner() throws Exception {
         EventStorePort store = store();
         AccountId id = newStream(store);
