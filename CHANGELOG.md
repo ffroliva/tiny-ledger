@@ -227,6 +227,9 @@
   `docs/agentic-workflow.md` deliberately stays — it is the readable account of how this was built.
 
 ### Security
+- The load-test job passes its `workflow_dispatch` inputs to the shell as environment variables instead
+  of pasting them into the command (SonarCloud S7630). `WorkflowGovernanceTest` refuses an `inputs.*`,
+  `github.event.*` or `github.head_ref` expression inside any workflow script.
 - **`PUT …/asset-transfers/{transferUid}` now requires `ledger:writer` in `full` mode.** It fell through to the
   `ledger:reader` catch-all, so a reader-only token reached the write handler (ownership was still checked in the
   application layer). The new `asset-swaps` endpoint is matched with it.
