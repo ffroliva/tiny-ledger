@@ -11,8 +11,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The pipeline, fenced the way {@link HexagonalRulesTest} fences the packages.
@@ -25,7 +28,7 @@ import org.junit.jupiter.api.Test;
  * and every third-party action floating on a tag its owner can repoint between two runs.
  *
  * <p><b>Why this parses lines rather than YAML.</b> No YAML parser is on this project's test
- * classpath, and adding a dependency to lint four structural shapes is not a trade worth making.
+ * classpath, and adding a dependency to lint five structural shapes is not a trade worth making.
  * The shapes are anchored to column: jobs at two spaces, job keys at four.
  *
  * <p><b>Why the fixtures below exist (AGENTS.md trap 8).</b> A checker asserted only against a tree
@@ -219,17 +222,65 @@ class WorkflowGovernanceTest {
         assertThat(violations("safe.yml", workflow.lines().toList())).isEmpty();
     }
 
+    /** One step, in a workflow that breaks no other rule. */
+    private static List<String> violationsOfStep(String step) {
+        String workflow = """
+                name: one-step
+                on: workflow_dispatch
+                permissions:
+                  contents: read
+                jobs:
+                  only:
+                    runs-on: ubuntu-latest
+                    timeout-minutes: 10
+                    steps:
+                """ + step.indent(6);
+        return violations("one-step.yml", workflow.lines().toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "- run: ${{ inputs.command }}",
+                "- run: echo ${{ github.event.issue.title }}",
+                "- run: |\n    echo hi\n\n    git checkout ${{ github.head_ref }}",
+                "- name: named\n  run: >-\n    echo ${{ format('{0}', inputs.users) }}",
+                "- run: |\n    # a newline in the value ends this comment: ${{ inputs.note }}",
+                "- run: |\n    echo ${{\n      github.event.comment.body }}",
+                "- run: echo ${{ github['head_ref'] }} ",
+                "- run: |\n    TITLE: ${{ toJSON(github.event) }}",
+                "- uses: actions/github-script@v8\n  with:\n    script: |\n      core.info('${{ inputs.note }}')"
+            })
+    void theCheckerRejectsEveryFormOfUntrustedInputInAScript(String step) {
+        assertThat(violationsOfStep(step))
+                .singleElement()
+                .satisfies(v -> assertThat(v).contains("is interpolated into a script"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "- if: ${{ github.event.pull_request.draft }}\n  run: echo ready",
+                "- run: |\n    echo \"$REF\"\n  env:\n    REF: ${{ github.head_ref }}",
+                "- name: Load with ${{ inputs.users }} users\n  run: echo go",
+                "- run: echo ${{ github.event_name }} ${{ github.sha }}",
+                "- run: echo inputs.users github.head_ref"
+            })
+    void theCheckerPassesAnUntrustedInputOutsideAScriptAndATrustedOneInside(String step) {
+        assertThat(violationsOfStep(step)).isEmpty();
+    }
+
     // ---------------------------------------------------------------------------------------
     // The checker itself.
     // ---------------------------------------------------------------------------------------
 
-    // An expression that carries input from whoever triggers the workflow. Interpolated into a `run:`
-    // script it is pasted into the shell text before the shell parses it (SonarCloud S7630).
-    private static final Pattern UNTRUSTED_EXPRESSION =
-            Pattern.compile("\\$\\{\\{\\s*(inputs|github\\.event)\\.[^}]*}}");
-    // `KEY: ${{ ... }}` is a YAML mapping value (env, with, if), which no shell ever parses.
-    private static final Pattern MAPPING_VALUE =
-            Pattern.compile("^\\s*-?\\s*[A-Za-z_][A-Za-z0-9_-]*:\\s*['\"]?\\$\\{\\{.*");
+    // GitHub pastes an expression into a script before the shell parses it, comments included, so a value
+    // chosen by whoever triggers the workflow becomes code there (SonarCloud S7630).
+    private static final Pattern SCRIPT = Pattern.compile("^(\\s*(?:-\\s+)?)(?:run|script):(.*)$");
+    private static final Pattern EXPRESSION = Pattern.compile("\\$\\{\\{.*?}}", Pattern.DOTALL);
+    // `github.event_name` is not matched: GitHub sets it, the sender does not.
+    private static final Pattern UNTRUSTED = Pattern.compile(
+            "(?<![\\w.-])(?:inputs|github\\s*(?:\\.|\\[\\s*')\\s*(?:event|head_ref))\\b", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern JOB_HEADER = Pattern.compile("^ {2}([A-Za-z0-9_-]+):\\s*$");
     // The trailing `(#.*)?` is not decoration: without it this pattern rejected
@@ -253,15 +304,27 @@ class WorkflowGovernanceTest {
 
     private static List<String> injectionViolations(String name, List<String> lines) {
         List<String> found = new ArrayList<>();
-        for (String line : lines) {
-            if (line.strip().startsWith("#") || MAPPING_VALUE.matcher(line).matches()) continue;
-            Matcher expression = UNTRUSTED_EXPRESSION.matcher(line);
+        for (int i = 0; i < lines.size(); i++) {
+            Matcher key = SCRIPT.matcher(lines.get(i));
+            if (!key.matches()) continue;
+            Matcher expression = EXPRESSION.matcher(
+                    key.group(2) + "\n" + blockUnder(key.group(1).length(), i, lines));
             while (expression.find()) {
+                if (!UNTRUSTED.matcher(expression.group()).find()) continue;
                 found.add(name + ": `" + expression.group() + "` is interpolated into a script; pass it"
                         + " through an `env:` entry and quote the variable instead");
             }
         }
         return found;
+    }
+
+    /** The lines that belong to the key at {@code column} on line {@code index}: blank, or indented deeper. */
+    private static String blockUnder(int column, int index, List<String> lines) {
+        return lines.stream()
+                .skip(index + 1L)
+                .takeWhile(line ->
+                        line.isBlank() || line.length() - line.stripLeading().length() > column)
+                .collect(Collectors.joining("\n"));
     }
 
     private static List<String> permissionViolations(String name, List<String> lines) {

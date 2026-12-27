@@ -2195,7 +2195,7 @@ asserting the old name is gone — real work to erase a cosmetic gap.
 
 **The pipeline is fenced too.** Every stage above gates something in `src/`; until v3.56 nothing
 gated `ci.yml`, and it had drifted exactly as an unfenced surface does.
-`WorkflowGovernanceTest` (stage 3, alongside ArchUnit) now holds every workflow to four rules, each
+`WorkflowGovernanceTest` (stage 3, alongside ArchUnit) now holds every workflow to five rules, each
 recording what it was fixing:
 
 | Rule | The state it found |
@@ -2204,6 +2204,7 @@ recording what it was fixing:
 | Every job declares `timeout-minutes` ≤ 120 | **One** occurrence across eleven jobs. The other ten carried GitHub's 360-minute default, so a hung step meant a six-hour bill on a *required* check nobody could clear. Now set per job from **measured** durations on run `32582281310` (gate 0m, unit 1m, integration 3m, security 2m, cli 0m, e2e 3m, load 0m, sonar 1m, iac 1m, k8s-kind 3m), bounded well above rather than at the measurement. 120 is the ceiling because `depcheck`'s cold NVD run is 70 minutes |
 | Third-party actions pinned to a 40-character commit SHA | Five floated on mutable tags — `trivy-action`, `setup-uv` (twice), `action-baseline`, `setup-terraform`, `kind-action`. A tag is repointable by its owner between two runs, and these run against this repository's token. `actions/*` is exempt: GitHub-owned, so pinning it buys nothing a tag does not. Dependabot's existing `github-actions` group bumps the pins weekly |
 | `continue-on-error: true` only in allowlisted jobs | Allowed only in `load`, where a Gatling threshold breach *is* the run whose report and log someone needs, and a hard failure would skip the uploads carrying them. Everywhere else it is a gate that cannot fail — the same defect the deleted stage 6, the pre-v3.41 Sonar step and the un-`exit-code`d Trivy step each shipped |
+| No `inputs.*`, `github.event.*` or `github.head_ref` expression inside a `run:` or `script:` | The `load` job pasted two `workflow_dispatch` inputs into its shell command, so whoever dispatched the run chose text the shell parsed (SonarCloud S7630). They now arrive through `env:` and are read as quoted variables |
 
 **It is differential by construction (`AGENTS.md` trap 8), and that is the half that makes it a check
 rather than an observation.** A checker asserted only against a tree that already passes scores the
@@ -2218,7 +2219,7 @@ and it reported seven jobs as untimed while the values sat in the file. A checke
 against a passing tree would have reported that as a real finding.
 
 It parses lines rather than YAML deliberately: no YAML parser is on this project's test classpath,
-and adding a dependency to lint four structural shapes is not a trade worth making. The shapes are
+and adding a dependency to lint five structural shapes is not a trade worth making. The shapes are
 column-anchored — jobs at two spaces, job keys at four — and jobs are read only from under the
 column-0 `jobs:` key, because scanning the whole file for that shape also matches `push:`,
 `pull_request:` and `workflow_dispatch:` under `on:`, three phantom jobs each reported as missing a
