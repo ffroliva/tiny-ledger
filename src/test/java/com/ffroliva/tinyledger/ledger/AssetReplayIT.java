@@ -22,8 +22,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * original body and books nothing. It belongs at this layer because the in-memory store always kept the
  * uid; only the Postgres row lost it.
  *
- * <p>All writes are {@code mallory}'s, whose write budget no other IT spends (see
- * {@link AbstractIntegrationTest#LOWERED_WRITE_LIMIT}).
+ * <p>All 20 charged writes, four per test, are {@code mallory}'s: {@code alice}'s budget has only 10 to
+ * spare (see {@link AbstractIntegrationTest#LOWERED_WRITE_LIMIT}).
  */
 class AssetReplayIT extends AbstractIntegrationTest {
 
