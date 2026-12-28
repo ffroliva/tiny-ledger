@@ -258,7 +258,7 @@ class WorkflowGovernanceTest {
         return found;
     }
 
-    private record Job(String name, List<String> body) {}
+    record Job(String name, List<String> body) {}
 
     /**
      * Jobs, read only from under the column-0 {@code jobs:} key. Scanning the whole file for the
@@ -266,7 +266,7 @@ class WorkflowGovernanceTest {
      * {@code workflow_dispatch:} under {@code on:} — three phantom jobs, each reported as missing a
      * timeout it could never carry.
      */
-    private static List<Job> jobs(List<String> lines) {
+    static List<Job> jobs(List<String> lines) {
         int start = lines.indexOf("jobs:");
         if (start < 0) return List.of();
 
@@ -296,7 +296,7 @@ class WorkflowGovernanceTest {
         }
     }
 
-    private static List<String> readLines(Path file) {
+    static List<String> readLines(Path file) {
         try {
             return Files.readAllLines(file);
         } catch (IOException e) {

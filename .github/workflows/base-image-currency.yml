@@ -33,6 +33,11 @@
 # It FAILS rather than warns when behind. A step that reports drift and exits 0 is the defect this
 # pipeline has already deleted once as stage 6: "a green check that verifies nothing is worse than
 # no check" (spec §12.1).
+#
+# THE SECOND JOB, `controls-register`, IS HERE FOR THE SAME REASON: a decision in
+# docs/security/controls.md that is past its end date is a to-do, not a defect in someone's diff. No
+# push and no pull request starts this workflow, and it holds no secret. The two jobs do not wait for
+# each other, so one red does not hide the other.
 name: base-image-currency
 
 on:
@@ -133,3 +138,16 @@ jobs:
           done
 
           exit "$fail"
+
+  controls-register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: corretto, java-version: '25', cache: maven, cache-dependency-path: pom.xml, cache-read-only: true }
+
+      - name: "Is every decision in the controls register still in date?"
+        # `verify` never runs this class: its name matches no default test pattern. A name that no
+        # longer exists fails here, because pom.xml sets surefire.failIfNoSpecifiedTests.
+        run: ./mvnw -q test -Dtest=ControlsRegisterExpiry
