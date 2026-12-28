@@ -19,6 +19,7 @@ Quadrants are Diátaxis, per spec §8.1.
 | **`urls-and-tls.md`** | **Which URLs exist, which are public, which are internal-only, what is encrypted and where the encryption stops — and how to run WITHOUT TLS.** One place for a map that was previously spread across a Compose file, two runbooks and a properties file, which is how five of its facts ended up disagreeing. Also the port variables that are not free knobs | Explanation / Reference |
 | **`pitfalls.md`** | **The runtime failures that cost hours, grouped by the symptom you actually see** — every 401 whose real cause is a certificate, the Windows curl that cannot take a private CA, Traefik serving a certificate you did not generate, rate limits that fire for no reason, and the things that look broken and are correct. `AGENTS.md` covers the build-and-test equivalents; this is the runtime half | How-to / Reference |
 | **`security-material.md`** | **Adding or looking for any credential, key or certificate.** What exists today and where each is injected, why the Keycloak fixture password is public on purpose, the one key still in git history and why no rotation is owed — and **how TLS actually works here** — Traefik terminating at the edge, a dev CA generated on demand and never committed, the `X-Forwarded-For` trust that keeps §6.1's per-IP backstop from being bypassed, and the hops that are still plaintext | Explanation / Reference |
+| **`security/controls.md`** | **Asking which security controls have evidence in this repository, or which security points are open.** A small register of ISO/IEC 27001:2022 Annex A.8 controls with the tests and workflow jobs that show each one, and the open points with a severity and a dated decision. It shows alignment, not certification | Reference |
 | **`kubernetes.md`** | **Deploying to Kubernetes (local Kind, AWS EKS, Azure AKS)**, Kustomize packaging, and LocalStack offline IaC validation | Tutorial / How-to |
 | `spec.md` (v3.52) | Any question about *contract* — API shape, errors (§6.5), security model (§6.4), idempotency (§6.3), observability and health (§6.6), the pipeline and what actually gates (§12.1), the two run modes (§1), module boundaries (§3/§4) | Explanation |
 | `architecture.md` | You need the shape of the system before the detail | Explanation |
@@ -41,8 +42,10 @@ rather than reinstating a tree for two documents.
 A stale index is worse than none — it sends readers confidently to the wrong place. This file was itself
 stale until 2026-08-05, listing five documents while `docs/` held four subdirectories and seven plans.
 
-When you add a document, **add a row here by hand.** Nothing will remind you — **no gate enforces
-anything about documentation in this repository.** There was one: a CI stage 6 wrapping a vendored
+When you add a document, **add a row here by hand.** Nothing will remind you — **no gate checks this
+table.** What tests do hold is narrower: the two registers in `docs/security/` (`DependencyRegisterTest`,
+`ControlsRegisterTest`) and the version table in `spec.md` (`SpecVersionTableTest`). There was a general
+gate: a CI stage 6 wrapping a vendored
 ISO governance test, which resolved its repository root inside its own skill directory and so
 reported `17 known, 0 new` whatever changed under `docs/`. It was deleted on 2026-08-06 rather than
 repaired, because repairing it would have made CI demand seventeen ISO compliance artefacts this

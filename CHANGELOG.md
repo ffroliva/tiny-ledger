@@ -17,6 +17,10 @@
   (default unchanged, `1s`).
 - **PostgreSQL 18, and the backing-service images brought current.** Compose, the local-kind overlay and the Testcontainers base class run `postgres:18.7-alpine3.25` (was the floating `16-alpine`), `redis:8.6.10-alpine3.23` (was `7-alpine`), keycloak 26.8.4 and the collector 0.167.0; Traefik stays at v3.7.23 by digest: v3.8.3 measures the same three findings, so there is no security reason to move, and Renovate proposes the 3.8 line on its own. The Compose data volume now mounts `/var/lib/postgresql`, because the 18 image keeps its cluster in a version-named subdirectory; a volume written by 16 must be discarded or migrated with `pg_upgrade` (`docs/docker.md`). `SpecVersionTableTest` asserts the pins are patch-pinned tags of the spec row's major. Stage 11d ceilings are re-measured for the new pins.
 ### Added
+- **A register of security controls** (`docs/security/controls.md`): the ISO/IEC 27001:2022 Annex A.8
+  controls that have evidence in this repository, and the open points with a severity and a dated
+  decision. `ControlsRegisterTest` fails when cited evidence does not exist or an entry is incomplete.
+  A decision past its end date turns the nightly `controls-register` job red, never a pull request.
 - **A dependency management policy and a register of accepted vulnerabilities** (`docs/security/dependency-management.md`): what is tracked and by what, service levels by severity, held decisions, and exceptions with an owner and a review date. `DependencyRegisterTest` fails when a review date has passed or a row is incomplete, so an exception cannot become permanent by neglect.
 - `PUT /api/v1/accounts/{accountUid}/asset-swaps/{swapUid}`: sell one asset and buy another inside one
   account as a single `AssetSwapped` event, with realised P&L computed by the ledger from the consumed
