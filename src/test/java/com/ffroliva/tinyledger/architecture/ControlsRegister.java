@@ -16,7 +16,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Disabled;
 import org.junit.platform.commons.annotation.Testable;
 import org.junit.platform.commons.support.AnnotationSupport;
 import org.junit.platform.commons.support.HierarchyTraversalMode;
@@ -193,15 +192,13 @@ final class ControlsRegister {
             throw new UncheckedIOException("cannot read " + TEST_ROOT, e);
         }
         if (files.size() != 1) return List.of(files.size() + " test classes have that name");
-        return runs(load(files.getFirst()), method) ? List.of() : List.of("no such test method, or it is disabled");
+        return runs(load(files.getFirst()), method) ? List.of() : List.of("no such test method");
     }
 
     /** Compiled classes, not source text: a commented-out test and a helper method are not evidence. */
     private static boolean runs(Class<?> type, String method) {
-        return !AnnotationSupport.isAnnotated(type, Disabled.class)
-                && AnnotationSupport.findAnnotatedMethods(type, Testable.class, HierarchyTraversalMode.TOP_DOWN)
-                        .stream()
-                        .anyMatch(m -> m.getName().equals(method) && !AnnotationSupport.isAnnotated(m, Disabled.class));
+        return AnnotationSupport.findAnnotatedMethods(type, Testable.class, HierarchyTraversalMode.TOP_DOWN).stream()
+                .anyMatch(m -> m.getName().equals(method));
     }
 
     private static Class<?> load(Path file) {

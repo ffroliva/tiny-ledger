@@ -5,8 +5,8 @@ repository holds evidence in its own code, and the security points that are open
 with those controls. It does not claim compliance or certification, and nobody outside the project
 has reviewed it.
 
-A control that is not listed has no evidence here. That does not mean that it does not apply. A listed
-control is covered only as far as its sentence says.
+A control that is not listed is not assessed on this page. A listed control is covered only as far as
+its sentence says.
 
 `ControlsRegisterTest` reads both tables on every pull request, in the `unit` job of `ci.yml`. It fails
 when a cited test or workflow job does not exist, when an open point lacks a severity, a decision or a
@@ -19,10 +19,10 @@ Postgres, Redis, Kafka and Keycloak containers in the `integration` job.
 | Control | Title | What the service does | Evidence |
 |---|---|---|---|
 | A.8.3 | Information access restriction | In the `full` profile, a caller reads the balance and the history of their own accounts only, and a role limits who may record a movement or read the audit trail. | `SecurityConfigIT#aValidTokenForTheWrongOwnerIsForbidden`, `SecurityConfigIT#aValidTokenForTheWrongOwnerCannotPageTheHistory`, `RoleAuthorizationIT#aReaderMayNotMoveMoney`, `RoleAuthorizationIT#aReaderIsRefusedTheTrail` |
-| A.8.5 | Secure authentication | In the `full` profile, a request needs a bearer token that the configured issuer signed for this service; the service stores no user password. | `SecurityConfigIT#anUnauthenticatedRequestIsRefused`, `SecurityConfigIT#aTokenThisIssuerDidNotMintIsRefused`, `AudienceValidationIT#aTokenForADifferentAudienceIsRefused` |
+| A.8.5 | Secure authentication | In the `full` profile, a request needs a bearer token that the configured issuer signed for this service. | `SecurityConfigIT#anUnauthenticatedRequestIsRefused`, `SecurityConfigIT#aTokenThisIssuerDidNotMintIsRefused`, `AudienceValidationIT#aTokenForADifferentAudienceIsRefused` |
 | A.8.8 | Management of technical vulnerabilities | The pipeline scans the application image, the backing-service images and the Maven dependencies, and an accepted finding expires on its review date. | `ci.yml#security`, `depcheck.yml#depcheck`, `DependencyRegisterTest#noAcceptedExceptionIsPastItsReviewDate` |
 | A.8.9 | Configuration management | Container images have one version in every file that names them, the trusted proxy address matches the deployed one, and a nightly job compares the pinned base images with their source. | `ContainerImageMatrixTest#everyImageAgreesAcrossEverySiteThatNamesIt`, `ProxyAddressPinTest#traefikIsPinnedToTheAddressTheApplicationTrusts`, `base-image-currency.yml#currency` |
-| A.8.15 | Logging | Each ledger event reaches an audit trail that the service only appends to. The trail names the acting user, has no gaps after its consumer was stopped, and is open to the auditor role only. | `KafkaAuditModuleIT#aStoppedConsumerCatchesUpWithoutGapsOrDuplicates`, `SecurityConfigIT#anAdminRecordsACrossAccountMovementAndTheAuditTrailAttributesItToHim`, `SecurityConfigIT#theAuditTrailIsRefusedToAnOrdinaryToken` |
+| A.8.15 | Logging | Each ledger event reaches an audit trail. The trail names the acting user, has no gaps after its consumer was stopped, and is open to the auditor role only. | `KafkaAuditModuleIT#aStoppedConsumerCatchesUpWithoutGapsOrDuplicates`, `SecurityConfigIT#anAdminRecordsACrossAccountMovementAndTheAuditTrailAttributesItToHim`, `SecurityConfigIT#theAuditTrailIsRefusedToAnOrdinaryToken` |
 | A.8.24 | Use of cryptography | A Merkle proof over the hashes of an account's events shows a changed event, and the edge proxy serves HTTPS with a certificate that the end-to-end suite verifies. | `MerkleTreeTest#aForgedLeafFailsVerification`, `MerkleTreeTest#alteringAnyLeafChangesTheRoot`, `ci.yml#e2e` |
 | A.8.29 | Security testing in development and acceptance | A pull request gets a passive scan of the running service, a passive scan of the API contract, and a static analysis with a quality gate. The analysis is skipped, with a warning, where its token is absent. | `ci.yml#zap`, `ci.yml#zap-api`, `ci.yml#sonar` |
 | A.8.31 | Separation of development, test and production environments | The unauthenticated `standalone` profile refuses to start with the settings of the `full` profile or in a deployment that is classed as production. | `FailClosedGuardTest#refusesFullShapedConfigUnderStandalone`, `TenantProvenanceGuardTest#standaloneRefusesToStartUnderAProductionDeploymentClass` |
